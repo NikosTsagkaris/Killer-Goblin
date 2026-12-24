@@ -1,0 +1,809 @@
+extends CanvasLayer
+
+## Project Zomboid-inspired UI:
+## - Moody left-aligned Main Menu over live 3D Castle background + vignette
+## - Difficulty Preset selector screen
+## - Iconic black-screen narrative Loading Screen ("THIS IS HOW YOU CONQUERED")
+## - Tabbed Options Menu (Display / Audio / Controls)
+## - Full MMO Gameplay HUD, Target Frame, Skill Bar, Shop, Pause, Victory
+
+var _controller: Node
+var _player: CharacterBody3D
+var _music: AudioStreamPlayer
+
+var _ui_theme: Theme
+var _gameplay_root: Control
+var _splash_root: ColorRect
+var _home_root: Control
+var _diff_root: Control
+var _loading_root: ColorRect
+var _options_root: Control
+
+var _hp_bar: ProgressBar
+var _hp_label: Label
+var _stm_bar: ProgressBar
+var _stm_label: Label
+var _loot_label: Label
+var _quest_label: Label
+var _prompt_label: Label
+var _combo_label: Label
+var _skill_labels: Array[Label] = []
+
+var _target_panel: PanelContainer
+var _target_name_lbl: Label
+var _target_hp_bar: ProgressBar
+var _target_enemy: Node3D = null
+var _target_timer: float = 0.0
+
+var _continue_btn: Button
+var _diff_desc_lbl: Label
+var _selected_diff: String = "normal"
+var _loading_is_continue: bool = false
+var _loading_ready: bool = false
+
+var _pause_panel: PanelContainer
+var _death_panel: PanelContainer
+var _victory_panel: PanelContainer
+var _shop_panel: PanelContainer
+var _dialogue_panel: PanelContainer
+var _dialogue_speaker_lbl: Label
+var _dialogue_body_lbl: Label
+var _shop_gold_lbl: Label
+var _victory_label: Label
+var _mute_btn: Button
+var _muted: bool = false
+
+var _tab_display: Control
+var _tab_audio: Control
+var _tab_controls: Control
+var _music_slider: HSlider
+var _sfx_slider: HSlider
+var _mute_check: CheckButton
+var _font_select: OptionButton
+var _sens_slider: HSlider
+var _fs_check: CheckButton
+var _options_return_to: String = "home"
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ui_theme = _create_dark_fantasy_theme()
+	_build_ui()
+	_run_splash_screen()
+
+
+func _create_dark_fantasy_theme() -> Theme:
+	var th := Theme.new()
+	th.default_font_size = 16
+
+	# Dark Obsidian Panel with Aged Gold Border
+	var panel_sb := StyleBoxFlat.new()
+	panel_sb.bg_color = Color(0.06, 0.05, 0.07, 0.92)
+	panel_sb.border_color = Color(0.64, 0.48, 0.20, 0.95)
+	panel_sb.set_border_width_all(2)
+	panel_sb.set_corner_radius_all(6)
+	th.set_stylebox("panel", "PanelContainer", panel_sb)
+
+	# Styled Buttons (Normal / Hover / Pressed)
+	var btn_norm := StyleBoxFlat.new()
+	btn_norm.bg_color = Color(0.11, 0.09, 0.12, 0.95)
+	btn_norm.border_color = Color(0.50, 0.38, 0.18, 0.9)
+	btn_norm.set_border_width_all(1)
+	btn_norm.set_corner_radius_all(4)
+	btn_norm.set_content_margin_all(8)
+
+	var btn_hover := btn_norm.duplicate() as StyleBoxFlat
+	btn_hover.bg_color = Color(0.24, 0.10, 0.10, 0.98)
+	btn_hover.border_color = Color(0.92, 0.68, 0.26, 1.0)
+
+	var btn_press := btn_norm.duplicate() as StyleBoxFlat
+	btn_press.bg_color = Color(0.35, 0.12, 0.10, 1.0)
+	btn_press.border_color = Color(1.0, 0.80, 0.35, 1.0)
+
+	th.set_stylebox("normal", "Button", btn_norm)
+	th.set_stylebox("hover", "Button", btn_hover)
+	th.set_stylebox("pressed", "Button", btn_press)
+	th.set_stylebox("normal", "OptionButton", btn_norm)
+	th.set_stylebox("hover", "OptionButton", btn_hover)
+	th.set_color("font_color", "Button", Color(0.92, 0.89, 0.82))
+	th.set_color("font_hover_color", "Button", Color(1.0, 0.90, 0.55))
+
+	# Progress Bar Background
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color(0.05, 0.04, 0.05, 0.95)
+	bar_bg.border_color = Color(0.45, 0.35, 0.18, 0.85)
+	bar_bg.set_border_width_all(1)
+	bar_bg.set_corner_radius_all(3)
+	th.set_stylebox("background", "ProgressBar", bar_bg)
+	return th
+
+
+func _run_splash_screen() -> void:
+	_splash_root.visible = true
+	_home_root.visible = false
+	var vbox := _splash_root.get_node("Center/VBox") as VBoxContainer
+	vbox.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(vbox, "modulate:a", 1.0, 0.7)
+	tw.tween_interval(1.1)
+	tw.tween_property(_splash_root, "modulate:a", 0.0, 0.55)
+	tw.tween_callback(_finish_splash)
+
+
+func _finish_splash() -> void:
+	if not _splash_root.visible:
+		return
+	_splash_root.visible = false
+	_home_root.visible = true
+
+
+func _process(delta: float) -> void:
+	if _target_panel and _target_panel.visible:
+		_target_timer -= delta
+		if not is_instance_valid(_target_enemy) or _target_timer <= 0.0 or _target_enemy.get("hp") <= 0.0:
+			_target_panel.visible = false
+		else:
+			_target_hp_bar.max_value = _target_enemy.get("max_hp")
+			_target_hp_bar.value = _target_enemy.get("hp")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _splash_root and _splash_root.visible:
+		if (event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed):
+			_finish_splash()
+			return
+
+	if _loading_root and _loading_root.visible and _loading_ready:
+		if (event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed):
+			_finish_loading_screen()
+			return
+
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		if ke.pressed and not ke.echo and ke.physical_keycode == KEY_ESCAPE:
+			if _home_root.visible:
+				return
+			if _diff_root.visible:
+				_diff_root.visible = false
+				_home_root.visible = true
+				return
+			if _options_root.visible:
+				_close_options(false)
+				return
+			if _shop_panel.visible:
+				_close_shop()
+				return
+			if _dialogue_panel.visible:
+				_close_dialogue()
+				return
+			if _death_panel.visible or _victory_panel.visible:
+				return
+			_toggle_pause()
+
+
+func bind_game(controller: Node, player: CharacterBody3D, music: AudioStreamPlayer) -> void:
+	_controller = controller
+	_player = player
+	_music = music
+	_player.stats_changed.connect(_on_stats_changed)
+	_player.cooldowns_updated.connect(_on_cooldowns_updated)
+	_player.combo_changed.connect(_on_combo_changed)
+	_player.interact_prompt_changed.connect(_on_prompt_changed)
+	_player.target_hit.connect(_on_target_hit)
+	_player.open_shop_requested.connect(open_shop)
+	_player.player_died.connect(_on_player_died)
+
+	if _controller.has_method("has_save_file"):
+		_continue_btn.visible = _controller.has_save_file()
+
+
+func set_quest_text(txt: String) -> void:
+	if _quest_label:
+		_quest_label.text = txt
+
+
+func show_victory(total_gold: int, play_time: float, kills: int) -> void:
+	var mins := int(play_time) / 60
+	var secs := int(play_time) % 60
+	_victory_label.text = "DREAD LORD MALAKOR SLAIN!\nTime: %02d:%02d  |  Guards Slain: %d\nTotal Gold Plundered: %d" % [mins, secs, kills, total_gold]
+	_victory_panel.visible = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+
+func open_shop() -> void:
+	if not _gameplay_root.visible or _death_panel.visible or _victory_panel.visible:
+		return
+	get_tree().paused = true
+	_shop_gold_lbl.text = "Your Gold: %d" % _player.gold
+	_shop_panel.visible = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+
+func _close_shop() -> void:
+	_shop_panel.visible = false
+	get_tree().paused = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+
+func show_dialogue(speaker: String, body_txt: String) -> void:
+	if not _gameplay_root.visible or _death_panel.visible or _victory_panel.visible:
+		return
+	get_tree().paused = true
+	_dialogue_speaker_lbl.text = speaker
+	_dialogue_body_lbl.text = body_txt
+	_dialogue_panel.visible = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+
+func _close_dialogue() -> void:
+	_dialogue_panel.visible = false
+	get_tree().paused = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+
+func _buy(cost: int, kind: String) -> void:
+	if _player and _player.buy_upgrade(cost, kind):
+		_shop_gold_lbl.text = "Your Gold: %d" % _player.gold
+		if _controller and _controller.has_method("save_game"):
+			_controller.save_game()
+
+
+func _open_difficulty_screen() -> void:
+	_home_root.visible = false
+	_diff_root.visible = true
+
+
+func _select_difficulty(diff: String, desc: String) -> void:
+	_selected_diff = diff
+	_diff_desc_lbl.text = desc
+
+
+func _start_loading_screen(is_continue: bool) -> void:
+	_loading_is_continue = is_continue
+	_loading_ready = false
+	_home_root.visible = false
+	_diff_root.visible = false
+	_loading_root.visible = true
+	_loading_root.modulate.a = 1.0
+
+	var l1 := _loading_root.get_node("Center/VBox/Line1") as Label
+	var l2 := _loading_root.get_node("Center/VBox/Line2") as Label
+	var l3 := _loading_root.get_node("Center/VBox/Line3") as Label
+	var l_click := _loading_root.get_node("Center/VBox/ClickLbl") as Label
+	l1.modulate.a = 0.0; l2.modulate.a = 0.0; l3.modulate.a = 0.0; l_click.modulate.a = 0.0
+
+	var tw := create_tween()
+	tw.tween_property(l1, "modulate:a", 1.0, 0.7)
+	tw.tween_interval(0.55)
+	tw.tween_property(l2, "modulate:a", 1.0, 0.7)
+	tw.tween_interval(0.55)
+	tw.tween_property(l3, "modulate:a", 1.0, 0.7)
+	tw.tween_callback(func(): _loading_ready = true)
+	tw.tween_property(l_click, "modulate:a", 1.0, 0.5)
+
+
+func _finish_loading_screen() -> void:
+	_loading_ready = false
+	_loading_root.visible = false
+	_gameplay_root.visible = true
+	if _loading_is_continue:
+		if _controller and _controller.has_method("continue_saved_game"):
+			_controller.continue_saved_game(_selected_diff)
+	else:
+		if _controller and _controller.has_method("start_new_game"):
+			_controller.start_new_game(_selected_diff)
+
+
+func _open_options(from_where: String) -> void:
+	_options_return_to = from_where
+	_home_root.visible = false
+	_pause_panel.visible = false
+	_options_root.visible = true
+	_show_options_tab(0)
+
+
+func _show_options_tab(idx: int) -> void:
+	_tab_display.visible = idx == 0
+	_tab_audio.visible = idx == 1
+	_tab_controls.visible = idx == 2
+
+
+func _close_options(apply: bool) -> void:
+	_options_root.visible = false
+	if apply:
+		var font_sz := 14 if _font_select.selected == 0 else (20 if _font_select.selected == 2 else 16)
+		_ui_theme.default_font_size = font_sz
+		_muted = _mute_check.button_pressed
+		_mute_btn.text = "Music: OFF" if _muted else "Music: ON"
+		if _controller and _controller.has_method("save_settings"):
+			_controller.save_settings(_music_slider.value, _sfx_slider.value, _sens_slider.value, _fs_check.button_pressed, font_sz, _muted)
+	if _options_return_to == "home":
+		_home_root.visible = true
+	else:
+		_pause_panel.visible = true
+
+
+func _on_font_changed(idx: int) -> void:
+	_ui_theme.default_font_size = 14 if idx == 0 else (20 if idx == 2 else 16)
+
+
+func _on_combo_changed(combo_count: int) -> void:
+	if combo_count >= 2:
+		_combo_label.text = "COMBO x%d!" % combo_count
+		_combo_label.visible = true
+	else:
+		_combo_label.visible = false
+
+
+func _on_target_hit(enemy: Node3D) -> void:
+	_target_enemy = enemy
+	_target_timer = 5.0
+	var ename: String = enemy.get("enemy_name")
+	if enemy.get("is_final_boss"):
+		ename = "[FINAL BOSS] " + ename
+	elif enemy.get("is_boss"):
+		ename = "[BOSS] " + ename
+	_target_name_lbl.text = ename
+	_target_hp_bar.max_value = enemy.get("max_hp")
+	_target_hp_bar.value = enemy.get("hp")
+	_target_panel.visible = true
+
+
+func _on_stats_changed(hp: float, max_hp: float, stm: float, max_stm: float, gold: int, has_key: bool) -> void:
+	_hp_bar.max_value = max_hp
+	_hp_bar.value = hp
+	_hp_label.text = "HP: %d / %d" % [int(ceil(hp)), int(max_hp)]
+
+	_stm_bar.max_value = max_stm
+	_stm_bar.value = stm
+	_stm_label.text = "Stamina: %d / %d" % [int(stm), int(max_stm)]
+
+	var key_str := "YES" if has_key else "No"
+	_loot_label.text = "Gold: %d   |   Keep Key: %s" % [gold, key_str]
+
+
+func _on_cooldowns_updated(cd1: float, _m1: float, cd2: float, _m2: float, cd3: float, _m3: float, cd4: float, _m4: float, cd5: float, _m5: float) -> void:
+	if _skill_labels.size() < 5:
+		return
+	_skill_labels[0].text = "[1 / F]\nCleave" if cd1 <= 0.0 else "[1 / F]\n%.1fs" % cd1
+	_skill_labels[1].text = "[2]\nWhirlwind" if cd2 <= 0.0 else "[2]\n%.1fs" % cd2
+	_skill_labels[2].text = "[3]\nHeal" if cd3 <= 0.0 else "[3]\n%.1fs" % cd3
+	_skill_labels[3].text = "[4]\nDagger" if cd4 <= 0.0 else "[4]\n%.1fs" % cd4
+	_skill_labels[4].text = "[Q / Ctrl]\nDodge" if cd5 <= 0.0 else "[Q / Ctrl]\n%.1fs" % cd5
+
+
+func _on_prompt_changed(prompt_text: String) -> void:
+	_prompt_label.text = prompt_text
+	_prompt_label.visible = prompt_text != ""
+
+
+func _on_player_died() -> void:
+	_death_panel.visible = true
+
+
+func _toggle_pause() -> void:
+	var paused := not get_tree().paused
+	get_tree().paused = paused
+	_pause_panel.visible = paused
+	if paused:
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	else:
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+
+func _on_resume_pressed() -> void:
+	_toggle_pause()
+
+
+func _on_mute_pressed() -> void:
+	_muted = not _muted
+	_mute_check.button_pressed = _muted
+	if _music:
+		_music.volume_db = -80.0 if _muted else -6.0
+		_music.stream_paused = _muted
+	_mute_btn.text = "Music: OFF" if _muted else "Music: ON"
+
+
+func _on_restart_pressed() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func _on_respawn_pressed() -> void:
+	_death_panel.visible = false
+	if _player and _player.has_method("respawn"):
+		_player.respawn()
+
+
+func _on_continue_pressed() -> void:
+	_victory_panel.visible = false
+
+
+func _build_ui() -> void:
+	for c in get_children():
+		c.queue_free()
+
+	_build_gameplay_hud()
+	_build_splash_screen()
+	_build_zomboid_home_screen()
+	_build_difficulty_screen()
+	_build_loading_screen()
+	_build_zomboid_options()
+	_build_modals()
+
+
+func _build_gameplay_hud() -> void:
+	_gameplay_root = Control.new()
+	_gameplay_root.theme = _ui_theme
+	_gameplay_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_gameplay_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gameplay_root.visible = false
+	add_child(_gameplay_root)
+
+	var tl := PanelContainer.new(); tl.position = Vector2(16, 16); tl.custom_minimum_size = Vector2(290, 0)
+	_gameplay_root.add_child(tl)
+	var tl_box := VBoxContainer.new(); tl_box.add_theme_constant_override("separation", 6); tl.add_child(_pad(tl_box, 10))
+
+	_hp_bar = _make_bar(Color(0.75, 0.14, 0.14), 260)
+	_hp_label = Label.new(); _hp_label.text = "HP: 100 / 100"; _hp_bar.add_child(_center_label(_hp_label))
+	tl_box.add_child(_hp_bar)
+
+	_stm_bar = _make_bar(Color(0.78, 0.56, 0.14), 260)
+	_stm_label = Label.new(); _stm_label.text = "Stamina: 100 / 100"; _stm_bar.add_child(_center_label(_stm_label))
+	tl_box.add_child(_stm_bar)
+
+	_loot_label = Label.new(); _loot_label.text = "Gold: 0   |   Keep Key: No"; tl_box.add_child(_loot_label)
+
+	var ctrl := Label.new()
+	ctrl.text = "WASD: Move | L-Click: Basic Combo | Tab/M-Click: Lock-On\nShift/R: Run | Space: Jump | Ctrl: Dodge | E: Interact"
+	ctrl.add_theme_font_size_override("font_size", 11); ctrl.modulate = Color(0.82, 0.82, 0.82)
+	tl_box.add_child(ctrl)
+
+	_target_panel = PanelContainer.new(); _target_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_target_panel.offset_left = -150; _target_panel.offset_top = 16; _target_panel.offset_right = 150; _target_panel.offset_bottom = 76
+	_target_panel.visible = false; _gameplay_root.add_child(_target_panel)
+	var t_box := VBoxContainer.new(); t_box.add_theme_constant_override("separation", 4); _target_panel.add_child(_pad(t_box, 8))
+	_target_name_lbl = Label.new(); _target_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_target_hp_bar = _make_bar(Color(0.82, 0.18, 0.18), 270)
+	t_box.add_child(_target_name_lbl); t_box.add_child(_target_hp_bar)
+
+	var tr := PanelContainer.new(); tr.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	tr.offset_left = -350; tr.offset_top = 16; tr.offset_right = -16; tr.offset_bottom = 240
+	_gameplay_root.add_child(tr)
+	_quest_label = Label.new(); _quest_label.text = "QUEST: Siege of the Keep"; tr.add_child(_pad(_quest_label, 10))
+
+	var bc := HBoxContainer.new(); bc.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bc.offset_left = -310; bc.offset_top = -84; bc.offset_right = 310; bc.offset_bottom = -16
+	bc.add_theme_constant_override("separation", 10); _gameplay_root.add_child(bc)
+
+	for title: String in ["[1 / F]\nCleave", "[2]\nWhirlwind", "[3]\nHeal", "[4]\nDagger", "[Q / Ctrl]\nDodge"]:
+		var slot := PanelContainer.new(); slot.custom_minimum_size = Vector2(114, 64)
+		var lbl := Label.new(); lbl.text = title
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		slot.add_child(lbl); bc.add_child(slot); _skill_labels.append(lbl)
+
+	_combo_label = Label.new(); _combo_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_combo_label.offset_left = -150; _combo_label.offset_top = -170; _combo_label.offset_right = 150; _combo_label.offset_bottom = -135
+	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _combo_label.add_theme_font_size_override("font_size", 22)
+	_combo_label.modulate = Color(1.0, 0.72, 0.18); _combo_label.visible = false; _gameplay_root.add_child(_combo_label)
+
+	_prompt_label = Label.new(); _prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt_label.offset_left = -260; _prompt_label.offset_top = -132; _prompt_label.offset_right = 260; _prompt_label.offset_bottom = -98
+	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _prompt_label.add_theme_font_size_override("font_size", 18)
+	_prompt_label.modulate = Color(1.0, 0.88, 0.45); _prompt_label.visible = false; _gameplay_root.add_child(_prompt_label)
+
+
+func _build_splash_screen() -> void:
+	_splash_root = ColorRect.new()
+	_splash_root.color = Color(0.03, 0.03, 0.04, 1.0)
+	_splash_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new(); center.name = "Center"; center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_splash_root.add_child(center)
+	var sv := VBoxContainer.new(); sv.name = "VBox"; sv.add_theme_constant_override("separation", 10); center.add_child(sv)
+	var s1 := Label.new(); s1.text = "KILLER GOBLIN STUDIOS"; s1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	s1.add_theme_font_size_override("font_size", 34); s1.modulate = Color(0.85, 0.22, 0.18)
+	var s2 := Label.new(); s2.text = "PRESENTS"; s2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	s2.add_theme_font_size_override("font_size", 16); s2.modulate = Color(0.75, 0.75, 0.78)
+	sv.add_child(s1); sv.add_child(s2)
+	add_child(_splash_root)
+
+
+func _build_zomboid_home_screen() -> void:
+	_home_root = Control.new()
+	_home_root.theme = _ui_theme
+	_home_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_home_root.visible = false
+	add_child(_home_root)
+
+	# Dark left-side vignette panel (classic Zomboid menu feel)
+	var left_bg := ColorRect.new()
+	left_bg.color = Color(0.03, 0.03, 0.04, 0.76)
+	left_bg.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	left_bg.offset_right = 430
+	_home_root.add_child(left_bg)
+
+	var vbox := VBoxContainer.new()
+	vbox.position = Vector2(54, 70)
+	vbox.custom_minimum_size = Vector2(320, 0)
+	vbox.add_theme_constant_override("separation", 14)
+	_home_root.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "KILLER\nGOBLIN"
+	title.add_theme_font_size_override("font_size", 54)
+	title.modulate = Color(0.92, 0.22, 0.16)
+	vbox.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "SIEGE OF THE IRON KEEP"
+	sub.add_theme_font_size_override("font_size", 15)
+	sub.modulate = Color(0.78, 0.78, 0.80)
+	vbox.add_child(sub)
+
+	var spacer := Control.new(); spacer.custom_minimum_size = Vector2(0, 26); vbox.add_child(spacer)
+
+	var b_solo := _make_zomboid_menu_btn("SOLO")
+	b_solo.pressed.connect(_open_difficulty_screen)
+	vbox.add_child(b_solo)
+
+	_continue_btn = _make_zomboid_menu_btn("CONTINUE")
+	_continue_btn.visible = false
+	_continue_btn.pressed.connect(_start_loading_screen.bind(true))
+	vbox.add_child(_continue_btn)
+
+	var b_opt := _make_zomboid_menu_btn("OPTIONS")
+	b_opt.pressed.connect(_open_options.bind("home"))
+	vbox.add_child(b_opt)
+
+	var b_quit := _make_zomboid_menu_btn("QUIT")
+	b_quit.pressed.connect(func(): get_tree().quit())
+	vbox.add_child(b_quit)
+
+	var ver := Label.new()
+	ver.text = "Build 1.0  |  Dark Fantasy Edition"
+	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver.offset_left = -260; ver.offset_top = -34; ver.offset_right = -18; ver.offset_bottom = -12
+	ver.modulate = Color(0.65, 0.65, 0.68)
+	_home_root.add_child(ver)
+
+
+func _make_zomboid_menu_btn(txt: String) -> Button:
+	var btn := Button.new()
+	btn.text = txt
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.flat = true
+	btn.add_theme_font_size_override("font_size", 26)
+	btn.add_theme_color_override("font_color", Color(0.88, 0.88, 0.90))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.35, 0.25))
+	return btn
+
+
+func _build_difficulty_screen() -> void:
+	_diff_root = Control.new()
+	_diff_root.theme = _ui_theme
+	_diff_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_diff_root.visible = false
+	add_child(_diff_root)
+
+	var bg := ColorRect.new(); bg.color = Color(0.03, 0.03, 0.04, 0.82); bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_diff_root.add_child(bg)
+
+	var panel := PanelContainer.new(); panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -260; panel.offset_top = -200; panel.offset_right = 260; panel.offset_bottom = 200
+	_diff_root.add_child(panel)
+
+	var box := VBoxContainer.new(); box.add_theme_constant_override("separation", 12)
+	panel.add_child(_pad(box, 24))
+
+	var h := Label.new(); h.text = "CHOOSE YOUR FATE"; h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h.add_theme_font_size_override("font_size", 24); h.modulate = Color(0.92, 0.28, 0.22)
+	box.add_child(h)
+
+	var b_easy := Button.new(); b_easy.text = "BUILDER (Easy) — Forgiving Combat"
+	b_easy.pressed.connect(_select_difficulty.bind("easy", "Enemies deal 35% less damage and have 30% less HP."))
+	var b_norm := Button.new(); b_norm.text = "SURVIVOR (Normal) — The Intended Siege"
+	b_norm.pressed.connect(_select_difficulty.bind("normal", "Balanced dark-fantasy combat. Watch for enemy telegraphs."))
+	var b_hard := Button.new(); b_hard.text = "APOCALYPSE (Hard) — Brutal & +50% Gold"
+	b_hard.pressed.connect(_select_difficulty.bind("hard", "Ruthless Knights (+45% HP, +50% Damage), +50% Gold rewards."))
+
+	box.add_child(b_easy); box.add_child(b_norm); box.add_child(b_hard)
+
+	_diff_desc_lbl = Label.new()
+	_diff_desc_lbl.text = "Balanced dark-fantasy combat. Watch for enemy telegraphs."
+	_diff_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_diff_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_diff_desc_lbl.modulate = Color(0.8, 0.8, 0.82)
+	box.add_child(_diff_desc_lbl)
+
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 14); row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var b_back := Button.new(); b_back.text = "BACK"; b_back.custom_minimum_size = Vector2(140, 42)
+	b_back.pressed.connect(func(): _diff_root.visible = false; _home_root.visible = true)
+	var b_go := Button.new(); b_go.text = "BEGIN SIEGE"; b_go.custom_minimum_size = Vector2(180, 42)
+	b_go.pressed.connect(_start_loading_screen.bind(false))
+	row.add_child(b_back); row.add_child(b_go)
+	box.add_child(row)
+
+
+func _build_loading_screen() -> void:
+	_loading_root = ColorRect.new()
+	_loading_root.color = Color(0.0, 0.0, 0.0, 1.0)
+	_loading_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_root.visible = false
+	add_child(_loading_root)
+
+	var center := CenterContainer.new(); center.name = "Center"; center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_root.add_child(center)
+	var v := VBoxContainer.new(); v.name = "VBox"; v.add_theme_constant_override("separation", 22); center.add_child(v)
+
+	var l1 := Label.new(); l1.name = "Line1"; l1.text = "THESE ARE THE DARK AGES."
+	l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l1.add_theme_font_size_override("font_size", 28)
+	var l2 := Label.new(); l2.name = "Line2"; l2.text = "THE IRON KEEP STANDS UNBROKEN.\nNO GOBLIN HAS EVER RETURNED."
+	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l2.add_theme_font_size_override("font_size", 22); l2.modulate = Color(0.8, 0.8, 0.82)
+	var l3 := Label.new(); l3.name = "Line3"; l3.text = "THIS IS HOW YOU CONQUERED."
+	l3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l3.add_theme_font_size_override("font_size", 32); l3.modulate = Color(0.92, 0.24, 0.18)
+	var lc := Label.new(); lc.name = "ClickLbl"; lc.text = "CLICK OR PRESS ANY KEY TO START"
+	lc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lc.add_theme_font_size_override("font_size", 15); lc.modulate = Color(0.65, 0.65, 0.68)
+
+	v.add_child(l1); v.add_child(l2); v.add_child(l3); v.add_child(lc)
+
+
+func _build_zomboid_options() -> void:
+	_options_root = Control.new()
+	_options_root.theme = _ui_theme
+	_options_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_options_root.visible = false
+	add_child(_options_root)
+
+	var bg := ColorRect.new(); bg.color = Color(0.03, 0.03, 0.04, 0.86); bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_options_root.add_child(bg)
+
+	var panel := PanelContainer.new(); panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -280; panel.offset_top = -230; panel.offset_right = 280; panel.offset_bottom = 230
+	_options_root.add_child(panel)
+
+	var main_v := VBoxContainer.new(); main_v.add_theme_constant_override("separation", 14)
+	panel.add_child(_pad(main_v, 20))
+
+	var title := Label.new(); title.text = "OPTIONS"; title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	main_v.add_child(title)
+
+	# Tabs Bar
+	var tabs := HBoxContainer.new(); tabs.alignment = BoxContainer.ALIGNMENT_CENTER; tabs.add_theme_constant_override("separation", 10)
+	var t_disp := Button.new(); t_disp.text = "DISPLAY"; t_disp.pressed.connect(_show_options_tab.bind(0))
+	var t_aud := Button.new(); t_aud.text = "AUDIO"; t_aud.pressed.connect(_show_options_tab.bind(1))
+	var t_ctrl := Button.new(); t_ctrl.text = "CONTROLS"; t_ctrl.pressed.connect(_show_options_tab.bind(2))
+	tabs.add_child(t_disp); tabs.add_child(t_aud); tabs.add_child(t_ctrl)
+	main_v.add_child(tabs)
+
+	# Tab 0: Display & Font
+	_tab_display = VBoxContainer.new(); (_tab_display as VBoxContainer).add_theme_constant_override("separation", 10)
+	var f_lbl := Label.new(); f_lbl.text = "Font Size:"; _tab_display.add_child(f_lbl)
+	_font_select = OptionButton.new()
+	_font_select.add_item("Small (14px)"); _font_select.add_item("Medium (16px)"); _font_select.add_item("Large (20px)")
+	_font_select.select(1); _font_select.item_selected.connect(_on_font_changed)
+	_tab_display.add_child(_font_select)
+	_fs_check = CheckButton.new(); _fs_check.text = "Fullscreen"; _tab_display.add_child(_fs_check)
+	main_v.add_child(_tab_display)
+
+	# Tab 1: Audio
+	_tab_audio = VBoxContainer.new(); (_tab_audio as VBoxContainer).add_theme_constant_override("separation", 10); _tab_audio.visible = false
+	_music_slider = _add_slider(_tab_audio, "Music Volume", 0.0, 1.0, 0.8)
+	_sfx_slider = _add_slider(_tab_audio, "SFX Volume", 0.0, 1.0, 0.9)
+	_mute_check = CheckButton.new(); _mute_check.text = "Mute All Audio"; _tab_audio.add_child(_mute_check)
+	main_v.add_child(_tab_audio)
+
+	# Tab 2: Controls
+	_tab_controls = VBoxContainer.new(); (_tab_controls as VBoxContainer).add_theme_constant_override("separation", 10); _tab_controls.visible = false
+	_sens_slider = _add_slider(_tab_controls, "Camera Sensitivity", 0.08, 0.6, 0.25)
+	var keys_lbl := Label.new()
+	keys_lbl.text = "WASD: Move  |  Shift / R: Sprint  |  Space: Jump\n1 / F: Cleave  |  2: Whirlwind  |  3: Heal  |  4: Dagger\nQ / Ctrl: Dodge Roll  |  E: Interact  |  B: Merchant Shop"
+	keys_lbl.modulate = Color(0.82, 0.82, 0.85)
+	_tab_controls.add_child(keys_lbl)
+	main_v.add_child(_tab_controls)
+
+	var bot := HBoxContainer.new(); bot.alignment = BoxContainer.ALIGNMENT_CENTER; bot.add_theme_constant_override("separation", 16)
+	var b_cancel := Button.new(); b_cancel.text = "CANCEL"; b_cancel.custom_minimum_size = Vector2(130, 38); b_cancel.pressed.connect(_close_options.bind(false))
+	var b_apply := Button.new(); b_apply.text = "APPLY"; b_apply.custom_minimum_size = Vector2(130, 38); b_apply.pressed.connect(_close_options.bind(true))
+	bot.add_child(b_cancel); bot.add_child(b_apply)
+	main_v.add_child(bot)
+
+
+func _build_modals() -> void:
+	_shop_panel = _make_modal_panel("GOBLIN MERCHANT")
+	_shop_panel.theme = _ui_theme
+	_shop_panel.offset_left = -210; _shop_panel.offset_right = 210; _shop_panel.offset_top = -170; _shop_panel.offset_bottom = 170
+	var s_box := _shop_panel.get_node("Margin/VBox") as VBoxContainer
+	_shop_gold_lbl = Label.new(); _shop_gold_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; s_box.add_child(_shop_gold_lbl)
+	var b1 := Button.new(); b1.text = "Sharpen Blade (+8 Dmg) - 40G"; b1.pressed.connect(_buy.bind(40, "damage"))
+	var b2 := Button.new(); b2.text = "Iron Armor (+30 Max HP) - 50G"; b2.pressed.connect(_buy.bind(50, "armor"))
+	var b3 := Button.new(); b3.text = "Quick Stamina (+30 Max) - 35G"; b3.pressed.connect(_buy.bind(35, "stamina"))
+	var b4 := Button.new(); b4.text = "Health Potion (+50 HP) - 20G"; b4.pressed.connect(_buy.bind(20, "potion"))
+	var b_close := Button.new(); b_close.text = "Close [Esc]"; b_close.pressed.connect(_close_shop)
+	s_box.add_child(b1); s_box.add_child(b2); s_box.add_child(b3); s_box.add_child(b4); s_box.add_child(b_close)
+	add_child(_shop_panel)
+
+	_pause_panel = _make_modal_panel("PAUSED")
+	_pause_panel.theme = _ui_theme
+	_pause_panel.offset_top = -150; _pause_panel.offset_bottom = 150
+	var p_box := _pause_panel.get_node("Margin/VBox") as VBoxContainer
+	var res_btn := Button.new(); res_btn.text = "Resume"; res_btn.pressed.connect(_on_resume_pressed)
+	_mute_btn = Button.new(); _mute_btn.text = "Music: ON"; _mute_btn.pressed.connect(_on_mute_pressed)
+	var pset_btn := Button.new(); pset_btn.text = "Options"; pset_btn.pressed.connect(_open_options.bind("pause"))
+	var rst_btn := Button.new(); rst_btn.text = "Main Menu"; rst_btn.pressed.connect(_on_restart_pressed)
+	p_box.add_child(res_btn); p_box.add_child(_mute_btn); p_box.add_child(pset_btn); p_box.add_child(rst_btn)
+	add_child(_pause_panel)
+
+	_death_panel = _make_modal_panel("THIS IS HOW YOU DIED")
+	_death_panel.theme = _ui_theme
+	var d_box := _death_panel.get_node("Margin/VBox") as VBoxContainer
+	var rsp_btn := Button.new(); rsp_btn.text = "Respawn in Courtyard"; rsp_btn.pressed.connect(_on_respawn_pressed)
+	d_box.add_child(rsp_btn)
+	add_child(_death_panel)
+
+	_victory_panel = _make_modal_panel("VICTORY!")
+	_victory_panel.theme = _ui_theme
+	_victory_panel.offset_left = -210; _victory_panel.offset_right = 210; _victory_panel.offset_top = -145; _victory_panel.offset_bottom = 145
+	var v_box := _victory_panel.get_node("Margin/VBox") as VBoxContainer
+	_victory_label = Label.new(); _victory_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var cont_btn := Button.new(); cont_btn.text = "Keep Exploring"; cont_btn.pressed.connect(_on_continue_pressed)
+	var vrst_btn := Button.new(); vrst_btn.text = "Main Menu"; vrst_btn.pressed.connect(_on_restart_pressed)
+	v_box.add_child(_victory_label); v_box.add_child(cont_btn); v_box.add_child(vrst_btn)
+	add_child(_victory_panel)
+
+	# NPC Dialogue Panel (Hogwarts Legacy style)
+	_dialogue_panel = _make_modal_panel("NPC")
+	_dialogue_panel.theme = _ui_theme
+	_dialogue_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_dialogue_panel.offset_left = -320; _dialogue_panel.offset_right = 320
+	_dialogue_panel.offset_top = -250; _dialogue_panel.offset_bottom = -95
+	var dlg_box := _dialogue_panel.get_node("Margin/VBox") as VBoxContainer
+	_dialogue_speaker_lbl = dlg_box.get_child(0) as Label
+	_dialogue_speaker_lbl.modulate = Color(0.95, 0.78, 0.30)
+	_dialogue_body_lbl = Label.new()
+	_dialogue_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialogue_body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var dlg_ok := Button.new(); dlg_ok.text = "Continue [Esc / Click]"; dlg_ok.pressed.connect(_close_dialogue)
+	dlg_box.add_child(_dialogue_body_lbl); dlg_box.add_child(dlg_ok)
+	add_child(_dialogue_panel)
+
+
+func _add_slider(parent: Control, label_txt: String, min_v: float, max_v: float, val: float) -> HSlider:
+	var lbl := Label.new(); lbl.text = label_txt; parent.add_child(lbl)
+	var sl := HSlider.new(); sl.min_value = min_v; sl.max_value = max_v; sl.step = 0.02; sl.value = val
+	parent.add_child(sl)
+	return sl
+
+
+func _make_bar(col: Color, width: float) -> ProgressBar:
+	var bar := ProgressBar.new(); bar.custom_minimum_size = Vector2(width, 22); bar.show_percentage = false
+	var sb := StyleBoxFlat.new(); sb.bg_color = col; bar.add_theme_stylebox_override("fill", sb)
+	return bar
+
+
+func _center_label(lbl: Label) -> Label:
+	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 13)
+	return lbl
+
+
+func _pad(ctrl: Control, px: int) -> MarginContainer:
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", px); m.add_theme_constant_override("margin_top", px)
+	m.add_theme_constant_override("margin_right", px); m.add_theme_constant_override("margin_bottom", px)
+	m.add_child(ctrl)
+	return m
+
+
+func _make_modal_panel(title_txt: String) -> PanelContainer:
+	var p := PanelContainer.new(); p.set_anchors_preset(Control.PRESET_CENTER)
+	p.offset_left = -160; p.offset_top = -120; p.offset_right = 160; p.offset_bottom = 120; p.visible = false
+	var m := MarginContainer.new(); m.name = "Margin"
+	m.add_theme_constant_override("margin_left", 20); m.add_theme_constant_override("margin_top", 20)
+	m.add_theme_constant_override("margin_right", 20); m.add_theme_constant_override("margin_bottom", 20)
+	p.add_child(m)
+	var v := VBoxContainer.new(); v.name = "VBox"; v.add_theme_constant_override("separation", 10); m.add_child(v)
+	var t := Label.new(); t.text = title_txt; t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 22); v.add_child(t)
+	return p
