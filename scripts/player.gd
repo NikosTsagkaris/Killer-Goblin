@@ -111,6 +111,7 @@ var _basic_step: int = 0
 var _basic_cd: float = 0.0
 var _locked_target: Node3D = null
 var _lock_ring: MeshInstance3D = null
+var _rt_held: bool = false
 var _dodge_dir: Vector3 = Vector3.ZERO
 var _nearest_interactable: Node = null
 var _weapon_pivot: Node3D = null
@@ -269,6 +270,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 			else:
+				_try_select_enemy_at_aim()
 				_try_basic_cast()
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE and mb.pressed:
 			_toggle_lock_on()
@@ -277,28 +279,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			_target_zoom = clamp(_target_zoom + zoom_step, min_zoom, max_zoom)
 
-	elif event is InputEventKey:
-		var ke := event as InputEventKey
-		if ke.pressed and not ke.echo:
-			match ke.physical_keycode:
-				KEY_R:
-					_run_toggled = not _run_toggled
-				KEY_TAB:
-					_toggle_lock_on()
-				KEY_1, KEY_F:
-					_try_skill_cleave()
-				KEY_2:
-					_try_skill_whirlwind()
-				KEY_3:
-					_try_skill_heal()
-				KEY_4:
-					_try_skill_dagger()
-				KEY_Q, KEY_CTRL:
-					_try_dodge()
-				KEY_E:
-					_try_interact()
-				KEY_B:
-					emit_signal("open_shop_requested")
+	elif event is InputEventKey or event is InputEventJoypadButton:
+		var is_pressed := (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo) or (event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed)
+		if is_pressed:
+			var is_f := event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_F
+			var is_ctrl := event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_CTRL
+			if event.is_action_pressed("toggle_run"):
+				_run_toggled = not _run_toggled
+			elif event.is_action_pressed("lock_on"):
+				_toggle_lock_on()
+			elif event.is_action_pressed("skill_cleave") or is_f:
+				_try_skill_cleave()
+			elif event.is_action_pressed("skill_whirlwind"):
+				_try_skill_whirlwind()
+			elif event.is_action_pressed("skill_heal"):
+				_try_skill_heal()
+			elif event.is_action_pressed("dodge") or is_ctrl:
+				_try_dodge()
+			elif event.is_action_pressed("interact"):
+				_try_interact()
+			elif event.is_action_pressed("open_shop"):
+				emit_signal("open_shop_requested")
 
 	elif event is InputEventMouseMotion:
 		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
@@ -353,6 +354,21 @@ func _physics_process(delta: float) -> void:
 	_attack_anim_time = maxf(0.0, _attack_anim_time - delta)
 	_invuln_time = maxf(0.0, _invuln_time - delta)
 	_update_lock_on(delta)
+	if Input.get_connected_joypads().size() > 0:
+		var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
+		var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
+		if absf(rx) > 0.18 or absf(ry) > 0.18:
+			var look_spd := 165.0 * clampf(mouse_sensitivity / 0.25, 0.4, 2.5)
+			_yaw_deg -= (rx if absf(rx) > 0.18 else 0.0) * look_spd * delta
+			_pitch_deg = clamp(_pitch_deg - (ry if absf(ry) > 0.18 else 0.0) * look_spd * delta, min_pitch_deg, max_pitch_deg)
+			_apply_camera_rotation()
+		var rt_down := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.5
+		if rt_down and not _rt_held:
+			_rt_held = true
+			_try_select_enemy_at_aim()
+			_try_basic_cast()
+		elif not rt_down:
+			_rt_held = false
 	if _combo > 0:
 		_combo_timer -= delta
 		if _combo_timer <= 0.0:
@@ -570,6 +586,36 @@ func _update_procedural_animation(delta: float, is_sprinting: bool) -> void:
 	model_node.scale = model_node.scale.lerp(Vector3(squash_xz, squash_y, squash_xz), 18.0 * delta)
 
 
+func _try_select_enemy_at_aim() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if not cam:
+		return
+	var origin := cam.global_position
+	var dir := -cam.global_transform.basis.z.normalized()
+	var best: Node3D = null
+	var best_score := 999.0
+	for e: Node in get_tree().get_nodes_in_group("enemies"):
+		if e is Node3D and float(e.get("hp")) > 0.0:
+			var e3 := e as Node3D
+			var to_e := (e3.global_position + Vector3(0, 1.1, 0)) - origin
+			var dist := to_e.length()
+			if dist > 26.0 or dist < 0.5:
+				continue
+			var proj := to_e.dot(dir)
+			if proj <= 0.0:
+				continue
+			var perp := (to_e - dir * proj).length()
+			if perp <= 2.4 and dist < best_score:
+				best_score = dist
+				best = e3
+	if best:
+		_locked_target = best
+		if _lock_ring:
+			_lock_ring.visible = true
+			_lock_ring.global_position = best.global_position + Vector3(0, 0.15, 0)
+		emit_signal("target_hit", best)
+
+
 func _toggle_lock_on() -> void:
 	if is_instance_valid(_locked_target):
 		_locked_target = null
@@ -658,24 +704,6 @@ func _try_dodge() -> void:
 		_dodge_dir = horiz.normalized()
 	else:
 		_dodge_dir = visual_pivot.global_transform.basis.z.normalized()
-
-
-func _try_skill_dagger() -> void:
-	if _cd4 > 0.0 or stamina < 15.0:
-		return
-	_cd4 = CD4_MAX
-	stamina -= 15.0
-	_swing_time = 0.20
-	if sfx:
-		sfx.play("slash", 0.15, -4.0)
-
-	var forward := visual_pivot.global_transform.basis.z.normalized()
-	if is_instance_valid(_locked_target):
-		forward = ((_locked_target.global_position + Vector3(0, 1.0, 0)) - (global_position + Vector3(0, 1.15, 0))).normalized()
-	var dagger := Projectile3D.new()
-	dagger.setup(forward, 24.0, 20.0 + bonus_damage * 0.8, true, global_position)
-	get_parent().add_child(dagger)
-	dagger.global_position = global_position + Vector3(0, 1.15, 0) + forward * 0.7
 
 
 func _try_skill_cleave() -> void:

@@ -645,6 +645,7 @@ func take_damage(amount: float, from_pos: Vector3, is_crit: bool = false) -> voi
 	_update_hp_bar()
 	_spawn_damage_number(int(round(amount)), is_crit)
 	_spawn_hit_sparks(is_crit)
+	_play_hit_reaction(is_crit)
 
 	var kb := global_position - from_pos
 	kb.y = 0.0
@@ -674,6 +675,17 @@ func take_damage(amount: float, from_pos: Vector3, is_crit: bool = false) -> voi
 
 	if hp <= 0.0:
 		_die()
+
+
+func _play_hit_reaction(is_crit: bool) -> void:
+	if is_instance_valid(_body_root):
+		var tw := create_tween()
+		var tilt := deg_to_rad(-18.0 if is_crit else -11.0)
+		var sq := Vector3(1.14, 0.86, 1.14) if is_crit else Vector3(1.08, 0.92, 1.08)
+		tw.tween_property(_body_root, "rotation:x", tilt, 0.06).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(_body_root, "scale", sq, 0.06)
+		tw.tween_property(_body_root, "rotation:x", 0.0, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(_body_root, "scale", Vector3.ONE, 0.14)
 
 
 func _spawn_hit_sparks(is_crit: bool) -> void:

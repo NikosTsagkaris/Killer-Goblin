@@ -83,20 +83,55 @@ var _sens_slider: HSlider
 var _fs_check: CheckButton
 var _options_return_to: String = "home"
 var _rebinding_action: String = ""
+var _rebinding_joy: String = ""
 var _rebind_btns: Dictionary = {}
+var _joy_rebind_btns: Dictionary = {}
+var _pad_status_lbl: Label
 const KEYBINDS_PATH := "user://keybinds.cfg"
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_init_gamepad_and_keybinds()
+	Input.joy_connection_changed.connect(func(_id: int, _conn: bool) -> void: _update_pad_status())
 	_ui_theme = _create_dark_fantasy_theme()
 	_build_ui()
 	_run_splash_screen()
 
 
+const ALL_REBIND_ACTIONS := [
+	["move_forward", "Move Forward", KEY_W, -1],
+	["move_backward", "Move Backward", KEY_S, -1],
+	["move_left", "Move Left", KEY_A, -1],
+	["move_right", "Move Right", KEY_D, -1],
+	["jump", "Jump", KEY_SPACE, JOY_BUTTON_A],
+	["sprint", "Sprint", KEY_SHIFT, JOY_BUTTON_LEFT_STICK],
+	["toggle_run", "Toggle Run", KEY_R, JOY_BUTTON_DPAD_DOWN],
+	["lock_on", "Lock-On Target", KEY_TAB, JOY_BUTTON_RIGHT_STICK],
+	["skill_cleave", "Skill: Cleave", KEY_1, JOY_BUTTON_RIGHT_SHOULDER],
+	["skill_whirlwind", "Skill: Whirlwind", KEY_2, JOY_BUTTON_LEFT_SHOULDER],
+	["skill_heal", "Skill: Heal", KEY_3, JOY_BUTTON_Y],
+	["dodge", "Dodge Roll", KEY_Q, JOY_BUTTON_B],
+	["interact", "Interact", KEY_E, JOY_BUTTON_X],
+	["open_shop", "Merchant Shop", KEY_B, JOY_BUTTON_DPAD_UP],
+	["toggle_stats", "Player Stats", KEY_C, JOY_BUTTON_DPAD_LEFT],
+	["toggle_map", "World Map", KEY_M, JOY_BUTTON_DPAD_RIGHT],
+]
+
 func _init_gamepad_and_keybinds() -> void:
-	# Register standard gamepad left-stick & face buttons on movement actions
+	for entry: Array in ALL_REBIND_ACTIONS:
+		var act: String = entry[0]
+		if not InputMap.has_action(act):
+			InputMap.add_action(act)
+			var ke := InputEventKey.new()
+			ke.physical_keycode = int(entry[2]) as Key
+			InputMap.action_add_event(act, ke)
+		var def_jb: int = int(entry[3])
+		if def_jb >= 0:
+			var jb := InputEventJoypadButton.new()
+			jb.button_index = def_jb as JoyButton
+			InputMap.action_add_event(act, jb)
+	# Register standard gamepad left-stick on movement actions
 	var joy_axes := {
 		"move_forward": [JOY_AXIS_LEFT_Y, -1.0],
 		"move_backward": [JOY_AXIS_LEFT_Y, 1.0],
@@ -109,18 +144,17 @@ func _init_gamepad_and_keybinds() -> void:
 			jm.axis = joy_axes[act][0]
 			jm.axis_value = joy_axes[act][1]
 			InputMap.action_add_event(act, jm)
-	for jb_pair: Array in [["jump", JOY_BUTTON_A], ["sprint", JOY_BUTTON_LEFT_STICK]]:
-		if InputMap.has_action(jb_pair[0]):
-			var jb := InputEventJoypadButton.new()
-			jb.button_index = jb_pair[1]
-			InputMap.action_add_event(jb_pair[0], jb)
-	# Load saved custom keyboard bindings
+	# Load saved custom keyboard & controller bindings
 	var cfg := ConfigFile.new()
 	if cfg.load(KEYBINDS_PATH) == OK:
-		for act: String in ["move_forward", "move_backward", "move_left", "move_right", "jump", "sprint"]:
+		for entry: Array in ALL_REBIND_ACTIONS:
+			var act: String = entry[0]
 			var kc := int(cfg.get_value("keys", act, 0))
 			if kc > 0 and InputMap.has_action(act):
 				_apply_keybind(act, kc, false)
+			var jc := int(cfg.get_value("joy", act, -1))
+			if jc >= 0 and InputMap.has_action(act):
+				_apply_joybind(act, jc, false)
 
 
 func _apply_keybind(act: String, keycode: int, save_cfg: bool = true) -> void:
@@ -138,33 +172,92 @@ func _apply_keybind(act: String, keycode: int, save_cfg: bool = true) -> void:
 	_refresh_rebind_labels()
 
 
+func _apply_joybind(act: String, btn_idx: int, save_cfg: bool = true) -> void:
+	for ev: InputEvent in InputMap.action_get_events(act):
+		if ev is InputEventJoypadButton:
+			InputMap.action_erase_event(act, ev)
+	if btn_idx >= 0:
+		var jb := InputEventJoypadButton.new()
+		jb.button_index = btn_idx as JoyButton
+		InputMap.action_add_event(act, jb)
+	if save_cfg:
+		var cfg := ConfigFile.new()
+		cfg.load(KEYBINDS_PATH)
+		cfg.set_value("joy", act, btn_idx)
+		cfg.save(KEYBINDS_PATH)
+	_refresh_rebind_labels()
+
+
+func _joy_btn_name(idx: int) -> String:
+	match idx:
+		JOY_BUTTON_A: return "Pad: A"
+		JOY_BUTTON_B: return "Pad: B"
+		JOY_BUTTON_X: return "Pad: X"
+		JOY_BUTTON_Y: return "Pad: Y"
+		JOY_BUTTON_LEFT_SHOULDER: return "Pad: LB"
+		JOY_BUTTON_RIGHT_SHOULDER: return "Pad: RB"
+		JOY_BUTTON_LEFT_STICK: return "Pad: L3"
+		JOY_BUTTON_RIGHT_STICK: return "Pad: R3"
+		JOY_BUTTON_DPAD_UP: return "Pad: Up"
+		JOY_BUTTON_DPAD_DOWN: return "Pad: Down"
+		JOY_BUTTON_DPAD_LEFT: return "Pad: Left"
+		JOY_BUTTON_DPAD_RIGHT: return "Pad: Right"
+		JOY_BUTTON_START: return "Pad: Start"
+		JOY_BUTTON_BACK: return "Pad: Back"
+		_: return "Pad: B%d" % idx
+
+
+func _update_pad_status() -> void:
+	if not is_instance_valid(_pad_status_lbl):
+		return
+	var pads := Input.get_connected_joypads()
+	if pads.size() > 0:
+		_pad_status_lbl.text = "Controller Detected: %s (Right Stick: Camera, RT: Attack)" % Input.get_joy_name(pads[0])
+		_pad_status_lbl.modulate = Color(0.45, 0.95, 0.55)
+	else:
+		_pad_status_lbl.text = "Controller: Not Detected (plug in any gamepad)"
+		_pad_status_lbl.modulate = Color(0.75, 0.78, 0.84)
+
+
 func _refresh_rebind_labels() -> void:
 	for act: String in _rebind_btns.keys():
 		var b := _rebind_btns[act] as Button
-		if not is_instance_valid(b):
-			continue
-		var key_txt := "Unbound"
-		for ev: InputEvent in InputMap.action_get_events(act):
-			if ev is InputEventKey:
-				key_txt = OS.get_keycode_string((ev as InputEventKey).physical_keycode)
-				break
-		b.text = key_txt
+		if is_instance_valid(b):
+			var key_txt := "Unbound"
+			for ev: InputEvent in InputMap.action_get_events(act):
+				if ev is InputEventKey:
+					key_txt = OS.get_keycode_string((ev as InputEventKey).physical_keycode)
+					break
+			b.text = key_txt
+	for act: String in _joy_rebind_btns.keys():
+		var jb_btn := _joy_rebind_btns[act] as Button
+		if is_instance_valid(jb_btn):
+			var j_txt := "L-Stick" if act.begins_with("move_") else "Pad: None"
+			for ev: InputEvent in InputMap.action_get_events(act):
+				if ev is InputEventJoypadButton:
+					j_txt = _joy_btn_name((ev as InputEventJoypadButton).button_index)
+					break
+			jb_btn.text = j_txt
 
 
 func _start_rebind(act: String) -> void:
+	_rebinding_joy = ""
 	_rebinding_action = act
 	if _rebind_btns.has(act) and is_instance_valid(_rebind_btns[act]):
 		(_rebind_btns[act] as Button).text = "Press key..."
 
 
+func _start_joy_rebind(act: String) -> void:
+	_rebinding_action = ""
+	_rebinding_joy = act
+	if _joy_rebind_btns.has(act) and is_instance_valid(_joy_rebind_btns[act]):
+		(_joy_rebind_btns[act] as Button).text = "Press Pad..."
+
+
 func _reset_default_keybinds() -> void:
-	var defaults := {
-		"move_forward": KEY_W, "move_backward": KEY_S,
-		"move_left": KEY_A, "move_right": KEY_D,
-		"jump": KEY_SPACE, "sprint": KEY_SHIFT,
-	}
-	for act: String in defaults.keys():
-		_apply_keybind(act, int(defaults[act]), false)
+	for entry: Array in ALL_REBIND_ACTIONS:
+		_apply_keybind(entry[0], int(entry[2]), false)
+		_apply_joybind(entry[0], int(entry[3]), false)
 	if FileAccess.file_exists(KEYBINDS_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(KEYBINDS_PATH))
 
@@ -178,6 +271,12 @@ func _input(event: InputEvent) -> void:
 			else:
 				_refresh_rebind_labels()
 			_rebinding_action = ""
+			get_viewport().set_input_as_handled()
+	elif _rebinding_joy != "" and event is InputEventJoypadButton:
+		var jb := event as InputEventJoypadButton
+		if jb.pressed:
+			_apply_joybind(_rebinding_joy, jb.button_index, true)
+			_rebinding_joy = ""
 			get_viewport().set_input_as_handled()
 
 
@@ -267,16 +366,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			_finish_loading_screen()
 			return
 
-	if event is InputEventKey:
-		var ke := event as InputEventKey
-		if ke.pressed and not ke.echo and ke.physical_keycode == KEY_C and _gameplay_root and _gameplay_root.visible:
+	if event is InputEventKey or event is InputEventJoypadButton:
+		var is_pressed := (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo) or (event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed)
+		if is_pressed and event.is_action_pressed("toggle_stats") and _gameplay_root and _gameplay_root.visible:
 			if not _shop_panel.visible and not _dialogue_panel.visible and not _pause_panel.visible and not _death_panel.visible and not _victory_panel.visible:
 				_toggle_stats_panel()
 			return
-		if ke.pressed and not ke.echo and ke.physical_keycode == KEY_M and _gameplay_root and _gameplay_root.visible:
+		if is_pressed and event.is_action_pressed("toggle_map") and _gameplay_root and _gameplay_root.visible:
 			if _minimap:
 				_minimap.toggle_full_map()
 			return
+		if event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_START and _gameplay_root and _gameplay_root.visible:
+			_toggle_pause()
+			return
+	if event is InputEventKey:
+		var ke := event as InputEventKey
 		if ke.pressed and not ke.echo and ke.physical_keycode == KEY_ESCAPE:
 			if _home_root.visible:
 				return
@@ -694,14 +798,13 @@ func _on_level_up(new_lvl: int) -> void:
 	tw.tween_callback(banner.queue_free)
 
 
-func _on_cooldowns_updated(cd1: float, _m1: float, cd2: float, _m2: float, cd3: float, _m3: float, cd4: float, _m4: float, cd5: float, _m5: float) -> void:
-	if _skill_labels.size() < 5:
+func _on_cooldowns_updated(cd1: float, _m1: float, cd2: float, _m2: float, cd3: float, _m3: float, _cd4: float, _m4: float, cd5: float, _m5: float) -> void:
+	if _skill_labels.size() < 4:
 		return
 	_skill_labels[0].text = "[1 / F]\nCleave" if cd1 <= 0.0 else "[1 / F]\n%.1fs" % cd1
 	_skill_labels[1].text = "[2]\nWhirlwind" if cd2 <= 0.0 else "[2]\n%.1fs" % cd2
 	_skill_labels[2].text = "[3]\nHeal" if cd3 <= 0.0 else "[3]\n%.1fs" % cd3
-	_skill_labels[3].text = "[4]\nDagger" if cd4 <= 0.0 else "[4]\n%.1fs" % cd4
-	_skill_labels[4].text = "[Q / Ctrl]\nDodge" if cd5 <= 0.0 else "[Q / Ctrl]\n%.1fs" % cd5
+	_skill_labels[3].text = "[Q / Ctrl]\nDodge" if cd5 <= 0.0 else "[Q / Ctrl]\n%.1fs" % cd5
 
 
 func _on_prompt_changed(prompt_text: String) -> void:
@@ -839,17 +942,17 @@ func _build_gameplay_hud() -> void:
 	_gameplay_root.add_child(_minimap)
 
 	var bc := HBoxContainer.new(); bc.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bc.offset_left = -310; bc.offset_top = -84; bc.offset_right = 310; bc.offset_bottom = -16
+	bc.offset_left = -245; bc.offset_top = -84; bc.offset_right = 245; bc.offset_bottom = -16
 	bc.add_theme_constant_override("separation", 10); _gameplay_root.add_child(bc)
 
-	_xp_bar = _make_bar(Color(0.46, 0.20, 0.72), 620)
+	_xp_bar = _make_bar(Color(0.46, 0.20, 0.72), 490)
 	_xp_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_xp_bar.offset_left = -310; _xp_bar.offset_top = -108; _xp_bar.offset_right = 310; _xp_bar.offset_bottom = -90
+	_xp_bar.offset_left = -245; _xp_bar.offset_top = -108; _xp_bar.offset_right = 245; _xp_bar.offset_bottom = -90
 	_xp_label = Label.new(); _xp_label.text = "Lv. 1   —   XP: 0 / 120"
 	_xp_bar.add_child(_center_label(_xp_label))
 	_gameplay_root.add_child(_xp_bar)
 
-	for title: String in ["[1 / F]\nCleave", "[2]\nWhirlwind", "[3]\nHeal", "[4]\nDagger", "[Q / Ctrl]\nDodge"]:
+	for title: String in ["[1 / F]\nCleave", "[2]\nWhirlwind", "[3]\nHeal", "[Q / Ctrl]\nDodge"]:
 		var slot := PanelContainer.new(); slot.custom_minimum_size = Vector2(114, 64)
 		var lbl := Label.new(); lbl.text = title
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1073,29 +1176,37 @@ func _build_zomboid_options() -> void:
 	_mute_check = CheckButton.new(); _mute_check.text = "Mute All Audio"; _tab_audio.add_child(_mute_check)
 	main_v.add_child(_tab_audio)
 
-	# Tab 2: Controls (Interactive Key Rebinding + Gamepad info)
+	# Tab 2: Controls (Full Interactive Keyboard & Controller Rebinding)
 	_tab_controls = VBoxContainer.new(); (_tab_controls as VBoxContainer).add_theme_constant_override("separation", 6); _tab_controls.visible = false
 	_sens_slider = _add_slider(_tab_controls, "Camera Sensitivity", 0.08, 0.6, 0.25)
+	_pad_status_lbl = Label.new()
+	_update_pad_status()
+	_tab_controls.add_child(_pad_status_lbl)
 	_rebind_btns.clear()
-	for pair: Array in [
-		["move_forward", "Move Forward"], ["move_backward", "Move Backward"],
-		["move_left", "Move Left"], ["move_right", "Move Right"],
-		["jump", "Jump"], ["sprint", "Sprint"],
-	]:
+	_joy_rebind_btns.clear()
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(460, 185)
+	var kb_box := VBoxContainer.new()
+	kb_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kb_box.add_theme_constant_override("separation", 5)
+	sc.add_child(kb_box)
+	for entry: Array in ALL_REBIND_ACTIONS:
 		var row := HBoxContainer.new()
-		var lbl := Label.new(); lbl.text = pair[1]; lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var btn := Button.new(); btn.custom_minimum_size = Vector2(130, 28)
-		btn.pressed.connect(_start_rebind.bind(pair[0]))
-		_rebind_btns[pair[0]] = btn
-		row.add_child(lbl); row.add_child(btn)
-		_tab_controls.add_child(row)
+		row.add_theme_constant_override("separation", 6)
+		var lbl := Label.new(); lbl.text = entry[1]; lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var btn := Button.new(); btn.custom_minimum_size = Vector2(105, 26)
+		btn.pressed.connect(_start_rebind.bind(entry[0]))
+		_rebind_btns[entry[0]] = btn
+		var jbtn := Button.new(); jbtn.custom_minimum_size = Vector2(105, 26)
+		jbtn.disabled = int(entry[3]) < 0
+		jbtn.pressed.connect(_start_joy_rebind.bind(entry[0]))
+		_joy_rebind_btns[entry[0]] = jbtn
+		row.add_child(lbl); row.add_child(btn); row.add_child(jbtn)
+		kb_box.add_child(row)
+	_tab_controls.add_child(sc)
 	_refresh_rebind_labels()
-	var rst_keys := Button.new(); rst_keys.text = "Reset Default Keys"; rst_keys.pressed.connect(_reset_default_keybinds)
+	var rst_keys := Button.new(); rst_keys.text = "Reset Default Keys & Pad"; rst_keys.pressed.connect(_reset_default_keybinds)
 	_tab_controls.add_child(rst_keys)
-	var keys_lbl := Label.new()
-	keys_lbl.text = "Gamepad: Left Stick Move, A Jump, L3 Sprint  |  1-4 Skills, Q Dodge, E Interact"
-	keys_lbl.modulate = Color(0.75, 0.78, 0.84)
-	_tab_controls.add_child(keys_lbl)
 	main_v.add_child(_tab_controls)
 
 	var bot := HBoxContainer.new(); bot.alignment = BoxContainer.ALIGNMENT_CENTER; bot.add_theme_constant_override("separation", 16)
