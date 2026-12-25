@@ -2,22 +2,14 @@
 
 importer="texture"
 type="CompressedTexture2D"
-<<<<<<< HEAD
-uid="uid://cwojdshscr835"
-=======
 uid="uid://ogupvvpx2yxu"
->>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 path.s3tc="res://.godot/imported/SM_F16_Curtain_Wall_5m_T_F16_Stone_Moss_BaseColor.jpg-3239cf6d0d601490385aa06b1d880cee.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-<<<<<<< HEAD
-"md5": "d73daa6de43e2e270b11962998aee735"
-=======
 "md5": "6b7234d9a31306db765a0c9da9bca230"
->>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 }
 
 [deps]
@@ -29,32 +21,14 @@ dest_files=["res://.godot/imported/SM_F16_Curtain_Wall_5m_T_F16_Stone_Moss_BaseC
 
 compress/mode=2
 compress/high_quality=false
-<<<<<<< HEAD
-compress/high_quality_mode=0
 compress/lossy_quality=0.7
-compress/uastc_level=0
-compress/rdo_quality_loss=0.0
-=======
-compress/lossy_quality=0.7
->>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-<<<<<<< HEAD
-mipmaps/preserve_alpha_test_coverage=false
-mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
-process/channel_remap/red=0
-process/channel_remap/green=1
-process/channel_remap/blue=2
-process/channel_remap/alpha=3
-=======
-roughness/mode=0
-roughness/src_normal=""
->>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 process/fix_alpha_border=true
 process/premult_alpha=false
 process/normal_map_invert_y=false

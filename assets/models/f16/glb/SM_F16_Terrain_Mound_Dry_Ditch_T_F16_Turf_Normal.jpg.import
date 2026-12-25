@@ -9,7 +9,7 @@ metadata={
 "vram_texture": true
 }
 generator_parameters={
-"md5": "e7c6aa7f3317cf6ea4790290abe8fa41"
+"md5": "23f12cdee2991161ccd994d5dedbb9d4"
 }
 
 [deps]
@@ -21,28 +21,14 @@ dest_files=["res://.godot/imported/SM_F16_Terrain_Mound_Dry_Ditch_T_F16_Turf_Nor
 
 compress/mode=2
 compress/high_quality=false
-compress/high_quality_mode=0
 compress/lossy_quality=0.7
-compress/uastc_level=0
-compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-<<<<<<< HEAD
-mipmaps/preserve_alpha_test_coverage=false
-mipmaps/alpha_test_threshold=0.5
 roughness/mode=1
 roughness/src_normal="res://assets/models/f16/glb/SM_F16_Terrain_Mound_Dry_Ditch_T_F16_Turf_Normal.jpg"
-process/channel_remap/red=0
-process/channel_remap/green=1
-process/channel_remap/blue=2
-process/channel_remap/alpha=3
-=======
-roughness/mode=1
-roughness/src_normal="res://assets/models/f16/glb/SM_F16_Terrain_Mound_Dry_Ditch_T_F16_Turf_Normal.jpg"
->>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 process/fix_alpha_border=true
 process/premult_alpha=false
 process/normal_map_invert_y=false

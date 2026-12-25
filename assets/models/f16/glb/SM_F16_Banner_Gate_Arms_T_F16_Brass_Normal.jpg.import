@@ -2,22 +2,14 @@
 
 importer="texture"
 type="CompressedTexture2D"
-<<<<<<< HEAD
-uid="uid://dhrajbtp4w58"
-=======
 uid="uid://bvgy3nmelpait"
->>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 path.s3tc="res://.godot/imported/SM_F16_Banner_Gate_Arms_T_F16_Brass_Normal.jpg-48ed8161a9c2e454198caf64ae62f57f.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-<<<<<<< HEAD
-"md5": "00f53d5ff8ad0f26ca0b9add3f08178a"
-=======
 "md5": "e96b546e8b9d1517b48b5b66b0acecfd"
->>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 }
 
 [deps]
@@ -29,32 +21,14 @@ dest_files=["res://.godot/imported/SM_F16_Banner_Gate_Arms_T_F16_Brass_Normal.jp
 
 compress/mode=2
 compress/high_quality=false
-<<<<<<< HEAD
-compress/high_quality_mode=0
 compress/lossy_quality=0.7
-compress/uastc_level=0
-compress/rdo_quality_loss=0.0
-=======
-compress/lossy_quality=0.7
->>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-<<<<<<< HEAD
-mipmaps/preserve_alpha_test_coverage=false
-mipmaps/alpha_test_threshold=0.5
 roughness/mode=1
 roughness/src_normal="res://assets/models/f16/glb/SM_F16_Banner_Gate_Arms_T_F16_Brass_Normal.jpg"
-process/channel_remap/red=0
-process/channel_remap/green=1
-process/channel_remap/blue=2
-process/channel_remap/alpha=3
-=======
-roughness/mode=1
-roughness/src_normal="res://assets/models/f16/glb/SM_F16_Banner_Gate_Arms_T_F16_Brass_Normal.jpg"
->>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 process/fix_alpha_border=true
 process/premult_alpha=false
 process/normal_map_invert_y=false

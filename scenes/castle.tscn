@@ -42,6 +42,8 @@ fog_aerial_perspective = 0.6
 
 [sub_resource type="NavigationMesh" id="NavigationMesh_world"]
 geometry_parsed_geometry_type = 1
+cell_size = 0.25
+cell_height = 0.25
 agent_height = 1.9
 agent_radius = 0.55
 agent_max_climb = 0.55
@@ -73,10 +75,7 @@ navigation_mesh = SubResource("NavigationMesh_world")
 [node name="WorldGenerator" type="Node3D" parent="NavigationRegion3D" unique_id=371577026]
 script = ExtResource("1_world_gen")
 map_size = 240.0
-<<<<<<< HEAD
-=======
 spawn_ai_on_ready = false
->>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 factory_path = NodePath("ProceduralBuildingFactory")
 
 [node name="ProceduralBuildingFactory" type="Node" parent="NavigationRegion3D/WorldGenerator" unique_id=1541214806]
