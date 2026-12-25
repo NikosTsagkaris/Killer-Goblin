@@ -219,3 +219,7 @@ sprint={
 "script": null
 )]
 }
+
+[rendering]
+
+rendering/occlusion_culling/use_occlusion_culling=true

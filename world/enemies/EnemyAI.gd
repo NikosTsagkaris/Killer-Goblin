@@ -92,21 +92,12 @@ func _build_visual() -> void:
 		_visual.add_child(inst)
 		return
 
-	var armor := StandardMaterial3D.new()
-	armor.albedo_color = Color(0.18, 0.19, 0.22); armor.metallic = 0.8; armor.roughness = 0.42
-	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color(1.0, 0.2, 0.12); eye_mat.emission_enabled = true
-	eye_mat.emission = Color(1.0, 0.18, 0.08); eye_mat.emission_energy_multiplier = 4.0
-	var blade_mat := StandardMaterial3D.new()
-	blade_mat.albedo_color = Color(0.68, 0.70, 0.75); blade_mat.metallic = 0.92; blade_mat.roughness = 0.24
-
-	_add_mesh(_visual, BoxMesh.new(), Vector3(0.65, 0.85, 0.38), Vector3(0, 1.05, 0), armor)
-	_add_mesh(_visual, SphereMesh.new(), Vector3(0.46, 0.46, 0.46), Vector3(0, 1.72, 0), armor)
-	_add_mesh(_visual, SphereMesh.new(), Vector3(0.08, 0.08, 0.08), Vector3(-0.09, 1.74, 0.21), eye_mat)
-	_add_mesh(_visual, SphereMesh.new(), Vector3(0.08, 0.08, 0.08), Vector3(0.09, 1.74, 0.21), eye_mat)
-
-	_sword_pivot = Node3D.new(); _sword_pivot.position = Vector3(0.44, 1.25, 0.1); _visual.add_child(_sword_pivot)
-	_add_mesh(_sword_pivot, BoxMesh.new(), Vector3(0.08, 1.15, 0.14), Vector3(0, 0.48, 0.12), blade_mat)
+	var knight_glb := "res://assets/models/goblin_armed/idle.glb"
+	if ResourceLoader.exists(knight_glb):
+		var inst := (load(knight_glb) as PackedScene).instantiate() as Node3D
+		inst.scale = Vector3.ONE * 2.05
+		inst.rotation_degrees.y = -90.0
+		_visual.add_child(inst)
 
 
 func _add_mesh(p: Node3D, m: Mesh, sz: Vector3, pos: Vector3, mat: Material) -> void:

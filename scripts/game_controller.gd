@@ -78,6 +78,8 @@ func _process(delta: float) -> void:
 func start_new_game(diff: String = "normal") -> void:
 	difficulty = diff
 	player.difficulty = diff
+	if world_gen and world_gen.has_method("ensure_zone_loaded"):
+		world_gen.ensure_zone_loaded("GrandCitadel")
 	_spawn_enemies()
 	_apply_difficulty_to_existing_enemies()
 	player.gameplay_active = true
@@ -87,6 +89,8 @@ func start_new_game(diff: String = "normal") -> void:
 func continue_saved_game(diff: String = "normal") -> void:
 	difficulty = diff
 	player.difficulty = diff
+	if world_gen and world_gen.has_method("ensure_zone_loaded"):
+		world_gen.ensure_zone_loaded("GrandCitadel")
 	_spawn_enemies()
 	_apply_difficulty_to_existing_enemies()
 	_load_save()
@@ -249,35 +253,45 @@ func _spawn_enemies() -> void:
 		e.died.connect(_on_enemy_died)
 		add_child(e)
 
-	# Castle Road & Courtyard Guards
+	# Castle Road, Courtyard & Dungeon Guards (Knights & Wizards only)
 	var road_coords := [
 		{"x": -3.0, "z": -18.0, "name": "Road Knight", "style": "knight"},
-		{"x": 3.0, "z": -38.0, "name": "Road Sorcerer", "style": "wizard"},
-		{"x": -8.0, "z": -74.0, "name": "Castle Knight", "style": "knight"},
-		{"x": 8.0, "z": -74.0, "name": "Castle Battle Mage", "style": "wizard"},
+		{"x": 3.0, "z": -34.0, "name": "Road Sorcerer", "style": "wizard"},
+		{"x": -7.5, "z": -56.0, "name": "Courtyard Knight", "style": "knight"},
+		{"x": 7.5, "z": -56.0, "name": "Courtyard Warlock", "style": "wizard"},
+		{"x": -6.0, "z": -70.0, "name": "Gatehouse Knight", "style": "knight"},
+		{"x": 6.0, "z": -70.0, "name": "Gatehouse Battle Mage", "style": "wizard"},
+		{"x": -21.5, "z": -58.0, "y": 16.55, "name": "West Rampart Archer", "style": "wizard"},
+		{"x": 21.5, "z": -58.0, "y": 16.55, "name": "East Rampart Knight", "style": "knight"},
+		{"x": -14.0, "z": -78.0, "y": 16.55, "name": "Inner Wall Warden", "style": "knight"},
+		{"x": -3.2, "z": -84.0, "name": "Dungeon Knight", "style": "knight"},
+		{"x": 3.2, "z": -88.0, "name": "Dungeon Sorcerer", "style": "wizard"},
+		{"x": 0.0, "z": -94.0, "name": "Dungeon Warden", "style": "knight"},
 	]
 	for rc: Dictionary in road_coords:
 		var e := ENEMY_SCENE.instantiate()
 		e.enemy_name = rc["name"]
 		e.enemy_style = rc["style"]
 		e.max_hp = 95.0
-		var y := world_gen.get_height_at(rc["x"], rc["z"]) + 0.2 if world_gen else 0.2
+		var y := float(rc["y"]) if rc.has("y") else (world_gen.get_height_at(rc["x"], rc["z"]) + 0.2 if world_gen else 0.2)
 		e.position = Vector3(rc["x"], y, rc["z"])
 		e.died.connect(_on_enemy_died)
 		add_child(e)
 
-	# High Castle Boss: Dread Lord Malakor
+	# High Castle Boss: Dread Lord Malakor (2nd Floor Boss Sanctum)
 	var boss := ENEMY_SCENE.instantiate()
 	boss.enemy_name = "Dread Lord Malakor"
 	boss.enemy_style = "knight"
 	boss.is_boss = true
 	boss.is_final_boss = true
-	boss.max_hp = 380.0
-	boss.attack_damage = 26.0
-	boss.chase_speed = 5.0
-	boss.detect_range = 16.0
-	boss.gold_reward = 250
-	boss.patrol_radius = 3.0
+	boss.max_hp = 850.0
+	boss.attack_damage = 34.0
+	boss.attack_range = 3.2
+	boss.attack_cooldown = 1.25
+	boss.chase_speed = 5.4
+	boss.detect_range = 24.0
+	boss.gold_reward = 500
+	boss.patrol_radius = 2.0
 	boss.position = _boss_spawn
 	boss.died.connect(_on_enemy_died)
 	add_child(boss)
@@ -302,10 +316,10 @@ func _spawn_village_npcs_and_relics() -> void:
 		r.interacted.connect(_on_relic_collected)
 		add_child(r)
 
-	# 6 Extra Quest Chests
+	# 6 Extra Quest Chests (placed clear of gates and doorways)
 	var chest_xz := [
 		Vector2(56.0, -32.0), Vector2(-52.0, 62.0), Vector2(30.0, -10.0),
-		Vector2(-12.0, -68.0), Vector2(12.0, -68.0), Vector2(0.0, -74.0)
+		Vector2(-12.0, -68.0), Vector2(12.0, -68.0), Vector2(-5.5, -88.0)
 	]
 	for p: Vector2 in chest_xz:
 		var c := InteractableObject.new()

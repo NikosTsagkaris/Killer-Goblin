@@ -2,7 +2,7 @@ extends CharacterBody3D
 
 signal died(enemy: Node3D, is_boss: bool, is_final_boss: bool, drop_pos: Vector3)
 
-enum State { PATROL, CHASE, ATTACK, DEAD }
+enum State { PATROL, CHASE, ATTACK, DEAD, CINEMATIC }
 
 @export var enemy_name: String = "Castle Knight"
 @export var enemy_style: String = "knight" # "knight" or "wizard"
@@ -40,6 +40,14 @@ var _root_bones: Array[int] = []
 var _root_rest_positions: Dictionary = {}
 var _current_anim: String = ""
 var _nav_agent: NavigationAgent3D = null
+var _lod_tick: int = 0
+var _boss_intro_done: bool = false
+var _boss_phase2: bool = false
+var _boss_attack_count: int = 0
+var _boss_volley_cd: float = 0.0
+var _boss_aura: OmniLight3D = null
+
+static var _anim_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -60,8 +68,16 @@ func _ready() -> void:
 	_build_visual()
 	_pick_patrol_point()
 	if is_final_boss:
-		visual.scale = Vector3.ONE * 1.35
-		$HPBar.position.y = 3.45
+		$HPBar.position.y = 4.15
+		if ResourceLoader.exists("res://assets/models/boss/dark_knight_boss.glb"):
+			var cap := $CollisionShape3D.shape as CapsuleShape3D
+			if cap:
+				cap.radius = 0.72
+				cap.height = 3.2
+				$CollisionShape3D.position.y = 1.6
+		else:
+			visual.scale = Vector3.ONE * 1.35
+			$HPBar.position.y = 3.45
 	elif is_boss:
 		visual.scale = Vector3.ONE * 1.18
 		$HPBar.position.y = 2.95
@@ -87,6 +103,10 @@ func _build_telegraph_ring() -> void:
 func _build_visual() -> void:
 	_body_root = Node3D.new()
 	visual.add_child(_body_root)
+
+	if is_final_boss and ResourceLoader.exists("res://assets/models/boss/dark_knight_boss.glb"):
+		_build_custom_boss_visual("res://assets/models/boss/dark_knight_boss.glb")
+		return
 
 	var base_dir := "res://assets/models/wizard" if enemy_style == "wizard" else "res://assets/models/goblin_armed"
 	var idle_path := base_dir + "/idle.glb"
@@ -128,6 +148,10 @@ func _build_visual() -> void:
 		elif ResourceLoader.exists(base_dir + "/cast.glb"):
 			extra_clips["slash"] = base_dir + "/cast.glb"
 		for anim_name: String in extra_clips.keys():
+			var cache_key := base_dir + ":" + anim_name
+			if _anim_cache.has(cache_key):
+				lib.add_animation(anim_name, (_anim_cache[cache_key] as Animation).duplicate() as Animation)
+				continue
 			var p: String = extra_clips[anim_name]
 			if ResourceLoader.exists(p):
 				var apack := load(p) as PackedScene
@@ -141,9 +165,62 @@ func _build_visual() -> void:
 						if tmp_ap.has_animation(src_name):
 							var anim_copy := tmp_ap.get_animation(src_name).duplicate() as Animation
 							_strip_root_motion(anim_copy)
-							lib.add_animation(anim_name, anim_copy)
+							_anim_cache[cache_key] = anim_copy
+							lib.add_animation(anim_name, anim_copy.duplicate() as Animation)
 					tmp.free()
 		for loop_name: String in ["idle", "walk", "run"]:
+			if _anim_player.has_animation(loop_name):
+				_anim_player.get_animation(loop_name).loop_mode = Animation.LOOP_LINEAR
+		_play_anim("idle", 0.0)
+
+
+func _build_custom_boss_visual(glb_path: String) -> void:
+	var packed := load(glb_path) as PackedScene
+	if not packed:
+		return
+	var inst := packed.instantiate() as Node3D
+	inst.scale = Vector3.ONE * 3.35
+	inst.rotation_degrees.y = 0.0
+	_body_root.add_child(inst)
+
+	_boss_aura = OmniLight3D.new()
+	_boss_aura.light_color = Color(0.95, 0.24, 0.12)
+	_boss_aura.light_energy = 2.4
+	_boss_aura.omni_range = 10.0
+	_boss_aura.position = Vector3(0, 2.2, 0.4)
+	_body_root.add_child(_boss_aura)
+
+	_skeleton = _find_skeleton(inst)
+	if _skeleton:
+		for b_name: String in ["Root", "Hip", "Hips", "Pelvis", "mixamorig:Hips"]:
+			var idx := _skeleton.find_bone(b_name)
+			if idx != -1 and not _root_bones.has(idx):
+				_root_bones.append(idx)
+				_root_rest_positions[idx] = _skeleton.get_bone_rest(idx).origin
+		if not _skeleton.skeleton_updated.is_connected(_lock_skeleton_in_place):
+			_skeleton.skeleton_updated.connect(_lock_skeleton_in_place)
+
+	_anim_player = _find_anim_player(inst)
+	if _anim_player:
+		var lib := _anim_player.get_animation_library("")
+		var mapping := {
+			"idle": "standing_relax",
+			"walk": "Make the character run",
+			"run": "Make the character run",
+			"roar": "angry_02",
+			"slash": "slash",
+		}
+		for target_name: String in mapping.keys():
+			var src_name: String = mapping[target_name]
+			if _anim_player.has_animation(src_name) and not _anim_player.has_animation(target_name):
+				var anim_copy := _anim_player.get_animation(src_name).duplicate() as Animation
+				_strip_root_motion(anim_copy)
+				lib.add_animation(target_name, anim_copy)
+		for anim_n: String in _anim_player.get_animation_list():
+			var a := _anim_player.get_animation(anim_n)
+			if a:
+				_strip_root_motion(a)
+		for loop_name: String in ["idle", "walk", "run", "standing_relax", "Make the character run"]:
 			if _anim_player.has_animation(loop_name):
 				_anim_player.get_animation(loop_name).loop_mode = Animation.LOOP_LINEAR
 		_play_anim("idle", 0.0)
@@ -209,6 +286,12 @@ func _apply_dark_tint(node: Node, tint: Color) -> void:
 func _physics_process(delta: float) -> void:
 	if _state == State.DEAD:
 		return
+	if _state == State.CINEMATIC:
+		if not is_on_floor():
+			velocity.y -= _gravity * delta
+		velocity.x = 0.0; velocity.z = 0.0
+		move_and_slide()
+		return
 
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
@@ -220,6 +303,7 @@ func _physics_process(delta: float) -> void:
 
 	_attack_timer = maxf(0.0, _attack_timer - delta)
 	_attack_anim_time = maxf(0.0, _attack_anim_time - delta)
+	_boss_volley_cd = maxf(0.0, _boss_volley_cd - delta)
 	if _telegraph_timer > 0.0:
 		_telegraph_timer -= delta
 		if _telegraph_timer <= 0.0:
@@ -234,6 +318,26 @@ func _physics_process(delta: float) -> void:
 		if player_alive:
 			dist_to_player = global_position.distance_to(_player.global_position)
 
+	# Final Boss waits at his throne and triggers intro cinematic when player arrives on 2nd floor
+	if is_final_boss and not _boss_intro_done:
+		if player_alive and dist_to_player <= 17.5 and absf(global_position.y - _player.global_position.y) < 3.5:
+			_start_boss_cinematic()
+		else:
+			velocity.x = 0.0; velocity.z = 0.0
+			move_and_slide()
+			_play_anim("idle", 0.2)
+		return
+
+	# Distance culling & AI throttling for far-away enemies
+	var show_visual := dist_to_player <= 80.0 or not player_alive or is_final_boss
+	if visual.visible != show_visual:
+		visual.visible = show_visual
+		$HPBar.visible = show_visual
+	if dist_to_player > 55.0 and player_alive and not is_final_boss:
+		_lod_tick += 1
+		if _lod_tick % 6 != 0:
+			return
+
 	if not player_alive:
 		_state = State.PATROL
 	elif dist_to_player <= attack_range:
@@ -247,6 +351,8 @@ func _physics_process(delta: float) -> void:
 		State.PATROL:
 			_do_patrol(delta)
 		State.CHASE:
+			if is_final_boss and _boss_volley_cd <= 0.0 and dist_to_player > 6.5 and dist_to_player <= 18.0:
+				_boss_shadow_volley()
 			_do_chase(delta)
 		State.ATTACK:
 			_do_attack(delta)
@@ -306,6 +412,15 @@ func _do_attack(delta: float) -> void:
 func _execute_attack() -> void:
 	if _state == State.DEAD or not is_instance_valid(_player) or not _player.is_alive():
 		return
+	if is_final_boss:
+		_boss_attack_count += 1
+		if _boss_attack_count % 3 == 0:
+			_boss_shockwave_slam()
+			return
+		if global_position.distance_to(_player.global_position) <= attack_range + 0.9:
+			if _player.has_method("take_damage"):
+				_player.take_damage(attack_damage, global_position)
+		return
 	if is_ranged:
 		var bolt := Projectile3D.new()
 		var spawn_p := global_position + Vector3(0, 1.35, 0)
@@ -317,6 +432,91 @@ func _execute_attack() -> void:
 		if global_position.distance_to(_player.global_position) <= attack_range + 0.6:
 			if _player.has_method("take_damage"):
 				_player.take_damage(attack_damage, global_position)
+
+
+func _start_boss_cinematic() -> void:
+	_boss_intro_done = true
+	_state = State.CINEMATIC
+	var to_p := (_player.global_position - global_position)
+	to_p.y = 0.0
+	if to_p.length_squared() > 0.01:
+		visual.rotation.y = atan2(to_p.x, to_p.z)
+
+	var was_active: bool = bool(_player.get("gameplay_active"))
+	_player.set("gameplay_active", false)
+
+	var prev_cam := get_viewport().get_camera_3d()
+	var cine_cam := Camera3D.new()
+	cine_cam.fov = 56.0
+	get_parent().add_child(cine_cam)
+	var start_pos := prev_cam.global_position if prev_cam else (_player.global_position + Vector3(0, 2.5, 3.0))
+	var focus_pt := global_position + Vector3(0, 2.35, 0)
+	var close_pos := global_position + to_p.normalized() * 5.2 + Vector3(1.6, 2.1, 0.0)
+	cine_cam.global_position = start_pos
+	cine_cam.look_at(focus_pt, Vector3.UP)
+	cine_cam.current = true
+
+	_current_anim = ""
+	_play_anim("roar", 0.1)
+
+	var hud := get_parent().get_node_or_null("HUD")
+	if hud and hud.has_method("show_boss_intro"):
+		hud.show_boss_intro(enemy_name.to_upper(), "Warden of the Fallen Citadel", 3.2)
+
+	var tw := create_tween()
+	tw.tween_property(cine_cam, "global_position", close_pos, 1.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_method(func(_t: float) -> void:
+		if is_instance_valid(cine_cam):
+			cine_cam.look_at(focus_pt, Vector3.UP)
+	, 0.0, 1.0, 1.35)
+	tw.tween_interval(1.25)
+	tw.tween_property(cine_cam, "global_position", start_pos, 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(prev_cam):
+			prev_cam.current = true
+		if is_instance_valid(cine_cam):
+			cine_cam.queue_free()
+		if is_instance_valid(_player):
+			_player.set("gameplay_active", was_active)
+		if _state == State.CINEMATIC:
+			_state = State.CHASE
+	)
+
+
+func _boss_shockwave_slam() -> void:
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.8; tor.outer_radius = 1.15
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.22, 0.08, 0.9)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tor.material = mat
+	ring.mesh = tor
+	get_parent().add_child(ring)
+	ring.global_position = global_position + Vector3(0, 0.2, 0)
+	var tw := create_tween()
+	tw.tween_property(ring, "scale", Vector3(5.2, 1.0, 5.2), 0.35).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.35)
+	tw.tween_callback(ring.queue_free)
+	if is_instance_valid(_player) and global_position.distance_to(_player.global_position) <= 5.5:
+		if _player.has_method("take_damage"):
+			_player.take_damage(attack_damage * 0.9, global_position)
+
+
+func _boss_shadow_volley() -> void:
+	_boss_volley_cd = 2.6 if _boss_phase2 else 3.8
+	_attack_anim_time = 0.55
+	_current_anim = ""
+	_play_anim("slash", 0.08)
+	var spawn_p := global_position + Vector3(0, 2.1, 0)
+	var base_dir := ((_player.global_position + Vector3(0, 1.0, 0)) - spawn_p).normalized()
+	for ang_deg: float in [-14.0, 0.0, 14.0]:
+		var bolt := Projectile3D.new()
+		var dir := base_dir.rotated(Vector3.UP, deg_to_rad(ang_deg))
+		bolt.setup(dir, 18.0, attack_damage * 0.65, false, global_position)
+		get_parent().add_child(bolt)
+		bolt.global_position = spawn_p
 
 
 func _face_direction(dir: Vector3, delta: float) -> void:
@@ -346,9 +546,21 @@ func take_damage(amount: float, from_pos: Vector3, is_crit: bool = false) -> voi
 	var kb := global_position - from_pos
 	kb.y = 0.0
 	if kb.length_squared() > 0.001:
-		kb = kb.normalized() * 4.5
+		var kb_mult := 0.15 if is_final_boss else 1.0
+		kb = kb.normalized() * 4.5 * kb_mult
 		velocity.x += kb.x
 		velocity.z += kb.z
+
+	if is_final_boss and not _boss_phase2 and hp > 0.0 and hp <= max_hp * 0.5:
+		_boss_phase2 = true
+		chase_speed *= 1.2
+		attack_cooldown *= 0.76
+		attack_damage *= 1.25
+		_current_anim = ""
+		_play_anim("roar", 0.08)
+		if _boss_aura:
+			_boss_aura.light_energy = 4.5
+			_boss_aura.omni_range = 14.0
 
 	if hp <= 0.0:
 		_die()

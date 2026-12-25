@@ -2,14 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
+<<<<<<< HEAD
 uid="uid://c3qvrmcy6v0ox"
+=======
+uid="uid://7x26bbaqcibj"
+>>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 path.s3tc="res://.godot/imported/SM_F16_Ladder_Oak_4m_T_F16_Oak_Grey_BaseColor.jpg-6af2c0213ff0649487fa0e8e020b12e5.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
+<<<<<<< HEAD
 "md5": "8b9e9cb1ba8ea0534a7bcf5b0aacb33e"
+=======
+"md5": "17e5895ad4c75748ef63ee129060640c"
+>>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 }
 
 [deps]
@@ -21,15 +29,20 @@ dest_files=["res://.godot/imported/SM_F16_Ladder_Oak_4m_T_F16_Oak_Grey_BaseColor
 
 compress/mode=2
 compress/high_quality=false
+<<<<<<< HEAD
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
+=======
+compress/lossy_quality=0.7
+>>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
+<<<<<<< HEAD
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
@@ -38,6 +51,10 @@ process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
 process/channel_remap/alpha=3
+=======
+roughness/mode=0
+roughness/src_normal=""
+>>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 process/fix_alpha_border=true
 process/premult_alpha=false
 process/normal_map_invert_y=false

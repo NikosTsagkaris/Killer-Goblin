@@ -2,7 +2,11 @@
 
 importer="texture"
 type="CompressedTexture2D"
+<<<<<<< HEAD
 uid="uid://bso3k43tyw1gf"
+=======
+uid="uid://ch30o17mpij0k"
+>>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 path.s3tc="res://.godot/imported/SM_F16_Flag_Pennon_Green_White_T_F16_Rope_Hemp_ORM.jpg-1b86550ad63ce80b40745048ddab0e1e.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
@@ -21,15 +25,20 @@ dest_files=["res://.godot/imported/SM_F16_Flag_Pennon_Green_White_T_F16_Rope_Hem
 
 compress/mode=2
 compress/high_quality=false
+<<<<<<< HEAD
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
+=======
+compress/lossy_quality=0.7
+>>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
+<<<<<<< HEAD
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
@@ -38,6 +47,10 @@ process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
 process/channel_remap/alpha=3
+=======
+roughness/mode=0
+roughness/src_normal=""
+>>>>>>> 1bd9d098759efa07e054f8433cc7f3e5ba61f13c
 process/fix_alpha_border=true
 process/premult_alpha=false
 process/normal_map_invert_y=false

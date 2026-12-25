@@ -211,6 +211,60 @@ func show_victory(total_gold: int, play_time: float, kills: int) -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 
+func show_boss_intro(title_txt: String, subtitle_txt: String, duration: float = 3.2) -> void:
+	if _gameplay_root:
+		_gameplay_root.visible = false
+	var cine := Control.new()
+	cine.name = "BossCinematicOverlay"
+	cine.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cine)
+
+	var top_bar := ColorRect.new()
+	top_bar.color = Color(0.02, 0.01, 0.03, 0.96)
+	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.custom_minimum_size = Vector2(0, 82)
+	cine.add_child(top_bar)
+
+	var bot_bar := ColorRect.new()
+	bot_bar.color = Color(0.02, 0.01, 0.03, 0.96)
+	bot_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bot_bar.offset_top = -82
+	cine.add_child(bot_bar)
+
+	var vbox := VBoxContainer.new()
+	vbox.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	vbox.offset_top = -175
+	vbox.offset_bottom = -92
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	cine.add_child(vbox)
+
+	var lbl_t := Label.new()
+	lbl_t.text = title_txt
+	lbl_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_t.add_theme_font_size_override("font_size", 42)
+	lbl_t.add_theme_color_override("font_color", Color(0.95, 0.72, 0.24))
+	vbox.add_child(lbl_t)
+
+	var lbl_s := Label.new()
+	lbl_s.text = subtitle_txt
+	lbl_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_s.add_theme_font_size_override("font_size", 20)
+	lbl_s.add_theme_color_override("font_color", Color(0.84, 0.78, 0.74))
+	vbox.add_child(lbl_s)
+
+	cine.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(cine, "modulate:a", 1.0, 0.45)
+	tw.tween_interval(maxf(0.5, duration - 0.95))
+	tw.tween_property(cine, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(func() -> void:
+		cine.queue_free()
+		if _gameplay_root:
+			_gameplay_root.visible = true
+	)
+
+
 func open_shop() -> void:
 	if not _gameplay_root.visible or _death_panel.visible or _victory_panel.visible:
 		return
