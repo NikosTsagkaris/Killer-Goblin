@@ -3,35 +3,45 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c7navmor51npq"
-path="res://.godot/imported/SM_F16_Sacks_Grain_Tied_Pair_T_F16_Hessian_Normal.jpg-90cd5112785784c8fd3e5c5c4831978f.ctex"
+path.s3tc="res://.godot/imported/SM_F16_Sacks_Grain_Tied_Pair_T_F16_Hessian_Normal.jpg-90cd5112785784c8fd3e5c5c4831978f.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "5a2418e410c1e78b1b22290d4e7bbaa1"
+"md5": "4dbb65f411739286d84f77e9bb955a43"
 }
 
 [deps]
 
 source_file="res://assets/models/f16/glb/SM_F16_Sacks_Grain_Tied_Pair_T_F16_Hessian_Normal.jpg"
-dest_files=["res://.godot/imported/SM_F16_Sacks_Grain_Tied_Pair_T_F16_Hessian_Normal.jpg-90cd5112785784c8fd3e5c5c4831978f.ctex"]
+dest_files=["res://.godot/imported/SM_F16_Sacks_Grain_Tied_Pair_T_F16_Hessian_Normal.jpg-90cd5112785784c8fd3e5c5c4831978f.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-roughness/mode=0
-roughness/src_normal=""
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
+roughness/mode=1
+roughness/src_normal="res://assets/models/f16/glb/SM_F16_Sacks_Grain_Tied_Pair_T_F16_Hessian_Normal.jpg"
+process/channel_remap/red=0
+process/channel_remap/green=1
+process/channel_remap/blue=2
+process/channel_remap/alpha=3
 process/fix_alpha_border=true
 process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
