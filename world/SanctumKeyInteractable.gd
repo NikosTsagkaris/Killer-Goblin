@@ -11,6 +11,10 @@ var _t: float = 0.0
 
 
 func _ready() -> void:
+	var players := get_tree().get_nodes_in_group("player")
+	if players.size() > 0 and bool(players[0].get_meta("has_sanctum_key", false)):
+		queue_free()
+		return
 	add_to_group("interactables")
 	_build_visual()
 
@@ -97,6 +101,8 @@ func interact(player: Node) -> void:
 	opened = true
 	if player:
 		player.set_meta("has_sanctum_key", true)
+		if player.has_signal("stats_changed"):
+			player.emit_signal("stats_changed", player.hp, player.max_hp, player.stamina, player.max_stamina, player.gold, true)
 		if player.get("sfx"):
 			player.get("sfx").play("coin", 0.05, 1.2)
 		var hud := player.get_parent().get_node_or_null("HUD") if player.get_parent() else null

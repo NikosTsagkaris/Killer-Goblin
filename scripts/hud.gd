@@ -49,6 +49,7 @@ var _slot_panel: PanelContainer
 var _slot_title_lbl: Label
 var _slot_buttons: Array[Button] = []
 var _slot_del_buttons: Array[Button] = []
+var _pending_delete_slot: int = -1
 var _slot_mode: String = "load" # "load", "new", "save", "save_menu", "save_quit"
 var _loading_is_continue: bool = false
 var _loading_ready: bool = false
@@ -81,13 +82,103 @@ var _gfx_select: OptionButton
 var _sens_slider: HSlider
 var _fs_check: CheckButton
 var _options_return_to: String = "home"
+var _rebinding_action: String = ""
+var _rebind_btns: Dictionary = {}
+const KEYBINDS_PATH := "user://keybinds.cfg"
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_init_gamepad_and_keybinds()
 	_ui_theme = _create_dark_fantasy_theme()
 	_build_ui()
 	_run_splash_screen()
+
+
+func _init_gamepad_and_keybinds() -> void:
+	# Register standard gamepad left-stick & face buttons on movement actions
+	var joy_axes := {
+		"move_forward": [JOY_AXIS_LEFT_Y, -1.0],
+		"move_backward": [JOY_AXIS_LEFT_Y, 1.0],
+		"move_left": [JOY_AXIS_LEFT_X, -1.0],
+		"move_right": [JOY_AXIS_LEFT_X, 1.0],
+	}
+	for act: String in joy_axes.keys():
+		if InputMap.has_action(act):
+			var jm := InputEventJoypadMotion.new()
+			jm.axis = joy_axes[act][0]
+			jm.axis_value = joy_axes[act][1]
+			InputMap.action_add_event(act, jm)
+	for jb_pair: Array in [["jump", JOY_BUTTON_A], ["sprint", JOY_BUTTON_LEFT_STICK]]:
+		if InputMap.has_action(jb_pair[0]):
+			var jb := InputEventJoypadButton.new()
+			jb.button_index = jb_pair[1]
+			InputMap.action_add_event(jb_pair[0], jb)
+	# Load saved custom keyboard bindings
+	var cfg := ConfigFile.new()
+	if cfg.load(KEYBINDS_PATH) == OK:
+		for act: String in ["move_forward", "move_backward", "move_left", "move_right", "jump", "sprint"]:
+			var kc := int(cfg.get_value("keys", act, 0))
+			if kc > 0 and InputMap.has_action(act):
+				_apply_keybind(act, kc, false)
+
+
+func _apply_keybind(act: String, keycode: int, save_cfg: bool = true) -> void:
+	for ev: InputEvent in InputMap.action_get_events(act):
+		if ev is InputEventKey:
+			InputMap.action_erase_event(act, ev)
+	var ke := InputEventKey.new()
+	ke.physical_keycode = keycode as Key
+	InputMap.action_add_event(act, ke)
+	if save_cfg:
+		var cfg := ConfigFile.new()
+		cfg.load(KEYBINDS_PATH)
+		cfg.set_value("keys", act, keycode)
+		cfg.save(KEYBINDS_PATH)
+	_refresh_rebind_labels()
+
+
+func _refresh_rebind_labels() -> void:
+	for act: String in _rebind_btns.keys():
+		var b := _rebind_btns[act] as Button
+		if not is_instance_valid(b):
+			continue
+		var key_txt := "Unbound"
+		for ev: InputEvent in InputMap.action_get_events(act):
+			if ev is InputEventKey:
+				key_txt = OS.get_keycode_string((ev as InputEventKey).physical_keycode)
+				break
+		b.text = key_txt
+
+
+func _start_rebind(act: String) -> void:
+	_rebinding_action = act
+	if _rebind_btns.has(act) and is_instance_valid(_rebind_btns[act]):
+		(_rebind_btns[act] as Button).text = "Press key..."
+
+
+func _reset_default_keybinds() -> void:
+	var defaults := {
+		"move_forward": KEY_W, "move_backward": KEY_S,
+		"move_left": KEY_A, "move_right": KEY_D,
+		"jump": KEY_SPACE, "sprint": KEY_SHIFT,
+	}
+	for act: String in defaults.keys():
+		_apply_keybind(act, int(defaults[act]), false)
+	if FileAccess.file_exists(KEYBINDS_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(KEYBINDS_PATH))
+
+
+func _input(event: InputEvent) -> void:
+	if _rebinding_action != "" and event is InputEventKey:
+		var ke := event as InputEventKey
+		if ke.pressed and not ke.echo:
+			if ke.physical_keycode != KEY_ESCAPE:
+				_apply_keybind(_rebinding_action, ke.physical_keycode, true)
+			else:
+				_refresh_rebind_labels()
+			_rebinding_action = ""
+			get_viewport().set_input_as_handled()
 
 
 func _create_dark_fantasy_theme() -> Theme:
@@ -569,8 +660,9 @@ func _on_stats_changed(hp: float, max_hp: float, stm: float, max_stm: float, gol
 	_stm_bar.value = stm
 	_stm_label.text = "Stamina: %d / %d" % [int(stm), int(max_stm)]
 
-	var key_str := "YES" if has_key else "No"
-	_loot_label.text = "Gold: %d   |   Keep Key: %s" % [gold, key_str]
+	var has_sanctum := _player != null and bool(_player.get_meta("has_sanctum_key", false))
+	var key_str := "YES" if (has_key or has_sanctum) else "No"
+	_loot_label.text = "Gold: %d   |   Sanctum Key: %s" % [gold, key_str]
 
 
 func _on_xp_changed(cur_xp: int, xp_needed: int, lvl: int) -> void:
@@ -721,7 +813,7 @@ func _build_gameplay_hud() -> void:
 	_stm_label = Label.new(); _stm_label.text = "Stamina: 100 / 100"; _stm_bar.add_child(_center_label(_stm_label))
 	tl_box.add_child(_stm_bar)
 
-	_loot_label = Label.new(); _loot_label.text = "Gold: 0   |   Keep Key: No"; tl_box.add_child(_loot_label)
+	_loot_label = Label.new(); _loot_label.text = "Gold: 0   |   Sanctum Key: No"; tl_box.add_child(_loot_label)
 
 	var ctrl := Label.new()
 	ctrl.text = "WASD: Move | L-Click: Basic Combo | Tab/M-Click: Lock-On\nShift/R: Run | Space: Jump | Ctrl: Dodge | E: Interact"
@@ -981,12 +1073,28 @@ func _build_zomboid_options() -> void:
 	_mute_check = CheckButton.new(); _mute_check.text = "Mute All Audio"; _tab_audio.add_child(_mute_check)
 	main_v.add_child(_tab_audio)
 
-	# Tab 2: Controls
-	_tab_controls = VBoxContainer.new(); (_tab_controls as VBoxContainer).add_theme_constant_override("separation", 10); _tab_controls.visible = false
+	# Tab 2: Controls (Interactive Key Rebinding + Gamepad info)
+	_tab_controls = VBoxContainer.new(); (_tab_controls as VBoxContainer).add_theme_constant_override("separation", 6); _tab_controls.visible = false
 	_sens_slider = _add_slider(_tab_controls, "Camera Sensitivity", 0.08, 0.6, 0.25)
+	_rebind_btns.clear()
+	for pair: Array in [
+		["move_forward", "Move Forward"], ["move_backward", "Move Backward"],
+		["move_left", "Move Left"], ["move_right", "Move Right"],
+		["jump", "Jump"], ["sprint", "Sprint"],
+	]:
+		var row := HBoxContainer.new()
+		var lbl := Label.new(); lbl.text = pair[1]; lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var btn := Button.new(); btn.custom_minimum_size = Vector2(130, 28)
+		btn.pressed.connect(_start_rebind.bind(pair[0]))
+		_rebind_btns[pair[0]] = btn
+		row.add_child(lbl); row.add_child(btn)
+		_tab_controls.add_child(row)
+	_refresh_rebind_labels()
+	var rst_keys := Button.new(); rst_keys.text = "Reset Default Keys"; rst_keys.pressed.connect(_reset_default_keybinds)
+	_tab_controls.add_child(rst_keys)
 	var keys_lbl := Label.new()
-	keys_lbl.text = "WASD: Move  |  Shift / R: Sprint  |  Space: Jump\n1 / F: Cleave  |  2: Whirlwind  |  3: Heal  |  4: Dagger\nQ / Ctrl: Dodge Roll  |  E: Interact  |  B: Merchant Shop"
-	keys_lbl.modulate = Color(0.82, 0.82, 0.85)
+	keys_lbl.text = "Gamepad: Left Stick Move, A Jump, L3 Sprint  |  1-4 Skills, Q Dodge, E Interact"
+	keys_lbl.modulate = Color(0.75, 0.78, 0.84)
 	_tab_controls.add_child(keys_lbl)
 	main_v.add_child(_tab_controls)
 
@@ -1163,6 +1271,12 @@ func _build_slot_picker_panel() -> void:
 
 
 func _on_slot_deleted(slot_idx: int) -> void:
+	if _pending_delete_slot != slot_idx:
+		_pending_delete_slot = slot_idx
+		for i: int in range(_slot_del_buttons.size()):
+			_slot_del_buttons[i].text = "Sure?" if (i + 1) == slot_idx else "Delete"
+		return
+	_pending_delete_slot = -1
 	if _controller and _controller.has_method("delete_slot"):
 		_controller.delete_slot(slot_idx)
 	if _continue_btn and _controller and _controller.has_method("has_save_file"):
@@ -1171,6 +1285,10 @@ func _on_slot_deleted(slot_idx: int) -> void:
 
 
 func _open_slot_picker(mode: String) -> void:
+	_pending_delete_slot = -1
+	for b: Button in _slot_del_buttons:
+		if is_instance_valid(b):
+			b.text = "Delete"
 	_slot_mode = mode
 	if mode == "load":
 		_home_root.visible = false

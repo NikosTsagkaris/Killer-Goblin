@@ -666,6 +666,11 @@ func take_damage(amount: float, from_pos: Vector3, is_crit: bool = false) -> voi
 		if _boss_aura:
 			_boss_aura.light_energy = 4.5
 			_boss_aura.omni_range = 14.0
+		if is_instance_valid(_player) and _player.has_method("add_camera_shake"):
+			_player.add_camera_shake(0.55)
+		var hud := get_parent().get_node_or_null("HUD")
+		if hud and hud.has_method("show_loot_toast"):
+			hud.show_loot_toast("DREAD LORD MALAKOR ENRAGED — PHASE II!")
 
 	if hp <= 0.0:
 		_die()

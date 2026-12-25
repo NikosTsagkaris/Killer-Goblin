@@ -16,6 +16,19 @@ var _blocker_col: CollisionShape3D
 func _ready() -> void:
 	add_to_group("interactables")
 	_build_gate()
+	var players := get_tree().get_nodes_in_group("player")
+	if players.size() > 0:
+		var og: Variant = players[0].get_meta("opened_gates", [])
+		if og is Array and (og as Array).has(gate_title):
+			opened = true
+			if _blocker_col:
+				_blocker_col.set_deferred("disabled", true)
+			if _portcullis:
+				_portcullis.position.y = 4.1
+			if _leaf_l:
+				_leaf_l.rotation.y = deg_to_rad(-82.0)
+			if _leaf_r:
+				_leaf_r.rotation.y = deg_to_rad(82.0)
 
 
 # Build portcullis, oak gate leaves, and physical blocker collider
@@ -71,6 +84,11 @@ func interact(player: Node) -> void:
 			hud.show_dialogue(gate_title, "Locked! Find the Sanctum Key hidden deep inside the Castle Mazes.")
 		return
 	opened = true
+	if player:
+		var og: Array = (player.get_meta("opened_gates", []) as Array).duplicate()
+		if not og.has(gate_title):
+			og.append(gate_title)
+			player.set_meta("opened_gates", og)
 	if _blocker_col:
 		_blocker_col.set_deferred("disabled", true)
 	if player and player.get("sfx"):

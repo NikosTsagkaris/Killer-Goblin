@@ -89,12 +89,14 @@ func _process(delta: float) -> void:
 		var dist_river := absf(player.global_position.z - 14.0)
 		var t := clampf(1.0 - dist_river / 38.0, 0.0, 1.0)
 		_ambient_river.volume_db = -60.0 if t <= 0.01 else lerpf(-34.0, -14.0, t)
-	var ngt_down := Input.is_key_pressed(KEY_N) and Input.is_key_pressed(KEY_G) and Input.is_key_pressed(KEY_T)
-	if ngt_down and not _cheat_ngt_held:
-		_cheat_ngt_held = true
-		_cheat_clear_all_mobs()
-	elif not ngt_down:
-		_cheat_ngt_held = false
+	# Guard debug cheat combo so it is disabled in exported release builds
+	if OS.is_debug_build():
+		var ngt_down := Input.is_key_pressed(KEY_N) and Input.is_key_pressed(KEY_G) and Input.is_key_pressed(KEY_T)
+		if ngt_down and not _cheat_ngt_held:
+			_cheat_ngt_held = true
+			_cheat_clear_all_mobs()
+		elif not ngt_down:
+			_cheat_ngt_held = false
 
 
 # Remove all non-boss mobs from the scene when N+G+T is pressed simultaneously
@@ -291,6 +293,8 @@ func save_game(slot: int = -1) -> void:
 			"q_plunder_done": _quest_plunder_done,
 			"opened_keys": _opened_keys,
 			"slain_keys": _slain_keys,
+			"has_sanctum_key": bool(player.get_meta("has_sanctum_key", false)),
+			"opened_gates": player.get_meta("opened_gates", []),
 		}))
 		f.close()
 
@@ -333,6 +337,8 @@ func _load_save(slot: int = -1) -> void:
 		_quest_ramparts_accepted = bool(d.get("q_ramp_acc", false))
 		_quest_ramparts_done = bool(d.get("q_ramp_done", false))
 		_quest_plunder_accepted = bool(d.get("q_plunder_acc", false))
+		player.set_meta("has_sanctum_key", bool(d.get("has_sanctum_key", false)))
+		player.set_meta("opened_gates", d.get("opened_gates", []))
 		_chests_opened = int(d.get("chests_open", 0))
 		_quest_plunder_done = bool(d.get("q_plunder_done", false))
 		_opened_keys.clear()
