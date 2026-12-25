@@ -128,7 +128,7 @@ func start_new_game(diff: String = "normal", slot: int = 1) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _opening_active:
-		if (event is InputEventKey and event.pressed and (event.keycode == KEY_SPACE or event.keycode == KEY_ESCAPE or event.keycode == KEY_ENTER)) or (event is InputEventMouseButton and event.pressed):
+		if (event is InputEventKey and event.pressed and (event.keycode == KEY_SPACE or event.keycode == KEY_ESCAPE or event.keycode == KEY_ENTER)) or (event is InputEventMouseButton and event.pressed) or (event is InputEventJoypadButton and event.pressed):
 			_end_opening_cinematic()
 
 

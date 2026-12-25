@@ -131,12 +131,21 @@ func _init_gamepad_and_keybinds() -> void:
 			var jb := InputEventJoypadButton.new()
 			jb.button_index = def_jb as JoyButton
 			InputMap.action_add_event(act, jb)
-	# Register standard gamepad left-stick on movement actions
+	for jb_pair: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B], ["ui_up", JOY_BUTTON_DPAD_UP], ["ui_down", JOY_BUTTON_DPAD_DOWN], ["ui_left", JOY_BUTTON_DPAD_LEFT], ["ui_right", JOY_BUTTON_DPAD_RIGHT]]:
+		if InputMap.has_action(jb_pair[0]):
+			var ui_jb := InputEventJoypadButton.new()
+			ui_jb.button_index = jb_pair[1]
+			InputMap.action_add_event(jb_pair[0], ui_jb)
+	# Register standard gamepad left-stick on movement actions & UI navigation
 	var joy_axes := {
 		"move_forward": [JOY_AXIS_LEFT_Y, -1.0],
 		"move_backward": [JOY_AXIS_LEFT_Y, 1.0],
 		"move_left": [JOY_AXIS_LEFT_X, -1.0],
 		"move_right": [JOY_AXIS_LEFT_X, 1.0],
+		"ui_up": [JOY_AXIS_LEFT_Y, -1.0],
+		"ui_down": [JOY_AXIS_LEFT_Y, 1.0],
+		"ui_left": [JOY_AXIS_LEFT_X, -1.0],
+		"ui_right": [JOY_AXIS_LEFT_X, 1.0],
 	}
 	for act: String in joy_axes.keys():
 		if InputMap.has_action(act):
@@ -308,13 +317,20 @@ func _create_dark_fantasy_theme() -> Theme:
 	btn_press.bg_color = Color(0.35, 0.12, 0.10, 1.0)
 	btn_press.border_color = Color(1.0, 0.80, 0.35, 1.0)
 
+	var btn_focus := btn_hover.duplicate() as StyleBoxFlat
+	btn_focus.border_color = Color(1.0, 0.86, 0.25, 1.0)
+	btn_focus.set_border_width_all(3)
+
 	th.set_stylebox("normal", "Button", btn_norm)
 	th.set_stylebox("hover", "Button", btn_hover)
+	th.set_stylebox("focus", "Button", btn_focus)
 	th.set_stylebox("pressed", "Button", btn_press)
 	th.set_stylebox("normal", "OptionButton", btn_norm)
 	th.set_stylebox("hover", "OptionButton", btn_hover)
+	th.set_stylebox("focus", "OptionButton", btn_focus)
 	th.set_color("font_color", "Button", Color(0.92, 0.89, 0.82))
 	th.set_color("font_hover_color", "Button", Color(1.0, 0.90, 0.55))
+	th.set_color("font_focus_color", "Button", Color(1.0, 0.90, 0.55))
 
 	# Progress Bar Background
 	var bar_bg := StyleBoxFlat.new()
@@ -338,11 +354,28 @@ func _run_splash_screen() -> void:
 	tw.tween_callback(_finish_splash)
 
 
+func _focus_first_button(node: Node) -> bool:
+	if not is_instance_valid(node):
+		return false
+	if node is Control and not (node as Control).visible:
+		return false
+	if node is BaseButton:
+		var b := node as BaseButton
+		if not b.disabled:
+			b.grab_focus()
+			return true
+	for ch: Node in node.get_children():
+		if _focus_first_button(ch):
+			return true
+	return false
+
+
 func _finish_splash() -> void:
 	if not _splash_root.visible:
 		return
 	_splash_root.visible = false
 	_home_root.visible = true
+	_focus_first_button(_home_root)
 
 
 func _process(delta: float) -> void:
@@ -357,12 +390,12 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _splash_root and _splash_root.visible:
-		if (event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed):
+		if (event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed) or (event is InputEventJoypadButton and event.pressed):
 			_finish_splash()
 			return
 
 	if _loading_root and _loading_root.visible and _loading_ready:
-		if (event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed):
+		if (event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed) or (event is InputEventJoypadButton and event.pressed):
 			_finish_loading_screen()
 			return
 
@@ -376,9 +409,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _minimap:
 				_minimap.toggle_full_map()
 			return
-		if event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_START and _gameplay_root and _gameplay_root.visible:
-			_toggle_pause()
-			return
+		if event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
+			var jb := event as InputEventJoypadButton
+			if jb.button_index == JOY_BUTTON_START and _gameplay_root and _gameplay_root.visible:
+				_toggle_pause()
+				return
+			if jb.button_index == JOY_BUTTON_B:
+				if _diff_root.visible:
+					_diff_root.visible = false; _home_root.visible = true; _focus_first_button(_home_root); return
+				if _options_root.visible:
+					_close_options(false); return
+				if _shop_panel.visible:
+					_close_shop(); return
+				if _stats_panel and _stats_panel.visible:
+					_toggle_stats_panel(); return
+				if _minimap and bool(_minimap.get("_full_map_open")):
+					_minimap.toggle_full_map(); return
+				if _dialogue_panel.visible:
+					_close_dialogue(); return
+				if _pause_panel.visible:
+					_toggle_pause(); return
 	if event is InputEventKey:
 		var ke := event as InputEventKey
 		if ke.pressed and not ke.echo and ke.physical_keycode == KEY_ESCAPE:
@@ -439,6 +489,7 @@ func show_victory(total_gold: int, play_time: float, kills: int) -> void:
 	_victory_label.text = "DREAD LORD MALAKOR SLAIN!\nTime: %02d:%02d  |  Guards Slain: %d\nTotal Gold Plundered: %d" % [mins, secs, kills, total_gold]
 	_victory_panel.visible = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_focus_first_button(_victory_panel)
 
 
 var _opening_cine_root: Control = null
@@ -581,6 +632,7 @@ func open_shop() -> void:
 	_refresh_shop_buttons()
 	_shop_panel.visible = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_focus_first_button(_shop_panel)
 
 
 func _close_shop() -> void:
@@ -597,6 +649,7 @@ func show_dialogue(speaker: String, body_txt: String) -> void:
 	_dialogue_body_lbl.text = body_txt
 	_dialogue_panel.visible = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_focus_first_button(_dialogue_panel)
 
 
 func _close_dialogue() -> void:
@@ -633,6 +686,7 @@ func _refresh_shop_buttons() -> void:
 func _open_difficulty_screen() -> void:
 	_home_root.visible = false
 	_diff_root.visible = true
+	_focus_first_button(_diff_root)
 
 
 # Select difficulty preset and visually highlight the active button
@@ -706,6 +760,7 @@ func _open_options(from_where: String) -> void:
 	_pause_panel.visible = false
 	_options_root.visible = true
 	_show_options_tab(0)
+	_focus_first_button(_options_root)
 
 
 func _show_options_tab(idx: int) -> void:
@@ -725,8 +780,10 @@ func _close_options(apply: bool) -> void:
 			_controller.save_settings(_music_slider.value, _sfx_slider.value, _sens_slider.value, _fs_check.button_pressed, font_sz, _muted, _gfx_select.selected)
 	if _options_return_to == "home":
 		_home_root.visible = true
+		_focus_first_button(_home_root)
 	else:
 		_pause_panel.visible = true
+		_focus_first_button(_pause_panel)
 
 
 func _on_font_changed(idx: int) -> void:
@@ -814,6 +871,8 @@ func _on_prompt_changed(prompt_text: String) -> void:
 
 func _on_player_died() -> void:
 	_death_panel.visible = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_focus_first_button(_death_panel)
 
 
 # Display temporary loot banner near top of gameplay HUD
@@ -851,6 +910,7 @@ func _toggle_pause() -> void:
 	_pause_panel.visible = paused
 	if paused:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		_focus_first_button(_pause_panel)
 	else:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
@@ -1441,6 +1501,7 @@ func _open_slot_picker(mode: String) -> void:
 			del_btn.disabled = true
 			del_btn.visible = false
 	_slot_panel.visible = true
+	_focus_first_button(_slot_panel)
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 
