@@ -1,0 +1,38 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://dwdi6rodykjjw"
+path.s3tc="res://.godot/imported/SM_F16_Bed_Plank_Wool_Blanket_T_F16_Wool_Green_Normal.jpg-c6863b4c1edf94bd2cef34d339412856.s3tc.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "35f3d2754f4d2a16bbcdb1ea031d87f0"
+}
+
+[deps]
+
+source_file="res://assets/models/f16/glb/SM_F16_Bed_Plank_Wool_Blanket_T_F16_Wool_Green_Normal.jpg"
+dest_files=["res://.godot/imported/SM_F16_Bed_Plank_Wool_Blanket_T_F16_Wool_Green_Normal.jpg-c6863b4c1edf94bd2cef34d339412856.s3tc.ctex"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=1
+roughness/src_normal="res://assets/models/f16/glb/SM_F16_Bed_Plank_Wool_Blanket_T_F16_Wool_Green_Normal.jpg"
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=0

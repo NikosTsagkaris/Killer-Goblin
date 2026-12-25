@@ -1,0 +1,38 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://bh58id24mgphb"
+path.s3tc="res://.godot/imported/SM_F16_Market_Stall_Bread_Cheese_T_F16_Earthenware_BaseColor.jpg-14f9e434a693d79422fc19f0877b1625.s3tc.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "2b360efd9f5b993c20702aa012e60773"
+}
+
+[deps]
+
+source_file="res://assets/models/f16/glb/SM_F16_Market_Stall_Bread_Cheese_T_F16_Earthenware_BaseColor.jpg"
+dest_files=["res://.godot/imported/SM_F16_Market_Stall_Bread_Cheese_T_F16_Earthenware_BaseColor.jpg-14f9e434a693d79422fc19f0877b1625.s3tc.ctex"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=0

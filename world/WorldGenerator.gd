@@ -17,11 +17,18 @@ signal world_generated(player_spawn: Vector3, goblin_spawns: Array[Vector3], bos
 @export var tree_count: int = 320
 @export var auto_generate_on_ready: bool = true
 @export var spawn_ai_on_ready: bool = true
+@export var use_baked_zones: bool = true
+@export var baked_zones_dir: String = "res://world/zones"
 @export var editor_regenerate: bool = false:
 	set(value):
 		if value and Engine.is_editor_hint():
 			generate_world()
 		editor_regenerate = false
+@export var bake_zones_now: bool = false:
+	set(value):
+		if value and Engine.is_editor_hint():
+			bake_all_zones_to_scenes()
+		bake_zones_now = false
 
 @export var asset_config: WorldAssetConfig
 @export var factory_path: NodePath
@@ -52,6 +59,9 @@ var _rng: RandomNumberGenerator
 var _factory: ProceduralBuildingFactory
 var _generated_root: Node3D
 var _enemy_spawn_points: Array[Vector3] = []
+var _zones: Array[WorldZone] = []
+var _streamer: WorldStreamer
+var _glb_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -59,13 +69,14 @@ func _ready() -> void:
 		if get_node_or_null("GeneratedWorld") == null:
 			generate_world()
 	elif auto_generate_on_ready:
-		generate_world()
+		generate_world_progressive()
 
 
 func generate_world() -> void:
 	_clear_world()
 	_init_tools()
 	_enemy_spawn_points.clear()
+	_zones.clear()
 
 	_generated_root = Node3D.new()
 	_generated_root.name = "GeneratedWorld"
@@ -81,14 +92,156 @@ func generate_world() -> void:
 	var boss_spawn := _build_grand_citadel()
 	_build_wilderness()
 
+	for z: WorldZone in _zones:
+		z.finalize_zone()
+
+	if not Engine.is_editor_hint():
+		_streamer = WorldStreamer.new()
+		_streamer.name = "WorldStreamer"
+		_generated_root.add_child(_streamer)
+		_streamer.register_zones(_zones)
+
 	var nav := get_parent() as NavigationRegion3D
 	if nav and not Engine.is_editor_hint():
-		nav.bake_navigation_mesh(false)
+		nav.bake_navigation_mesh(true)
 
 	if not Engine.is_editor_hint() and spawn_ai_on_ready:
 		_spawn_enemies_and_boss(boss_spawn)
 
 	emit_signal("world_generated", player_spawn, _enemy_spawn_points, boss_spawn)
+
+
+func generate_world_progressive() -> void:
+	_clear_world()
+	_init_tools()
+	_enemy_spawn_points.clear()
+	_zones.clear()
+
+	_generated_root = Node3D.new()
+	_generated_root.name = "GeneratedWorld"
+	add_child(_generated_root)
+
+	# 1. Create critical spawn markers synchronously so game_controller._ready() finds them immediately
+	var player_spawn := Vector3(0.0, get_height_at(0.0, 56.0) + 0.25, 56.0)
+	var boss_spawn := Vector3(CASTLE_POS.x, 16.65, -105.5)
+	_create_spawn_markers(player_spawn, boss_spawn)
+
+	# 2. Build terrain, river & starting village immediately for the main menu & spawn
+	_build_terrain()
+	_build_river_and_bridges()
+	_build_village()
+
+	_streamer = WorldStreamer.new()
+	_streamer.name = "WorldStreamer"
+	_generated_root.add_child(_streamer)
+
+	# 3. If pre-baked .tscn zone scenes exist, register them for async threaded streaming
+	if use_baked_zones and _has_baked_zones():
+		_attach_baked_zones()
+		for z: WorldZone in _zones:
+			z.finalize_zone()
+		_streamer.register_zones(_zones)
+		var nav_b := get_parent() as NavigationRegion3D
+		if nav_b:
+			nav_b.bake_navigation_mesh(true)
+		if spawn_ai_on_ready:
+			_spawn_enemies_and_boss(boss_spawn)
+		emit_signal("world_generated", player_spawn, _enemy_spawn_points, boss_spawn)
+		return
+
+	# 4. Otherwise build remaining zones progressively across frames (no startup freeze)
+	_build_world_rest_async.call_deferred(player_spawn, boss_spawn)
+
+
+func _build_world_rest_async(player_spawn: Vector3, boss_spawn: Vector3) -> void:
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.process_frame
+	_build_grand_citadel()
+	await tree.process_frame
+	_build_raider_camps()
+	await tree.process_frame
+	_build_secondary_hamlets()
+	await tree.process_frame
+	_build_mini_castles()
+	await tree.process_frame
+	_build_underground_crypt()
+	await tree.process_frame
+	_build_wilderness()
+
+	for z: WorldZone in _zones:
+		z.finalize_zone()
+	if is_instance_valid(_streamer):
+		_streamer.register_zones(_zones)
+
+	var nav := get_parent() as NavigationRegion3D
+	if nav:
+		nav.bake_navigation_mesh(true)
+
+	if spawn_ai_on_ready:
+		_spawn_enemies_and_boss(boss_spawn)
+
+	emit_signal("world_generated", player_spawn, _enemy_spawn_points, boss_spawn)
+
+
+func _create_spawn_markers(player_spawn: Vector3, boss_spawn: Vector3) -> void:
+	var pm := Marker3D.new(); pm.name = "PlayerSpawnPoint"; pm.position = player_spawn
+	_generated_root.add_child(pm)
+	var bm := Marker3D.new(); bm.name = "BossSpawnPoint"; bm.position = boss_spawn
+	_generated_root.add_child(bm)
+	var spawns_cont := Node3D.new(); spawns_cont.name = "GoblinSpawnPoints"
+	_generated_root.add_child(spawns_cont)
+	var idx := 1
+	for center: Vector2 in [CAMP_E_POS, CAMP_SE_POS, CAMP_NE_POS]:
+		for s: int in range(3):
+			var sa := float(s) * TAU / 3.0
+			var sx := center.x + cos(sa) * 5.5
+			var sz := center.y + sin(sa) * 5.5
+			var sp := Vector3(sx, get_height_at(sx, sz) + 0.2, sz)
+			var m := Marker3D.new(); m.name = "GoblinSpawn_%d" % idx; m.position = sp
+			spawns_cont.add_child(m)
+			idx += 1
+
+
+func _has_baked_zones() -> bool:
+	for zname: String in ["GrandCitadel", "SecondaryHamlets", "GoblinCamp_1", "GoblinCamp_4", "GoblinCamp_7", "MiniCastle_1", "MiniCastle_2", "UndergroundCrypt"]:
+		if not ResourceLoader.exists(baked_zones_dir.path_join(zname + ".scn")):
+			return false
+	return true
+
+
+func _attach_baked_zones() -> void:
+	var specs := [
+		["GrandCitadel", Vector2(CASTLE_POS.x, -76.0), 145.0, 78.0],
+		["SecondaryHamlets", (HAMLET_W_POS + HAMLET_SW_POS) * 0.5, 115.0, 68.0],
+		["GoblinCamp_1", CAMP_E_POS, 105.0, 60.0],
+		["GoblinCamp_4", CAMP_SE_POS, 105.0, 60.0],
+		["GoblinCamp_7", CAMP_NE_POS, 105.0, 60.0],
+		["MiniCastle_1", FORT_W_POS, 110.0, 60.0],
+		["MiniCastle_2", FORT_E_POS, 110.0, 60.0],
+		["UndergroundCrypt", CRYPT_POS, 95.0, 55.0],
+	]
+	for spec: Array in specs:
+		var z := _create_zone(spec[0], spec[1], spec[2], spec[3])
+		z.mark_deferred_scene(baked_zones_dir.path_join(spec[0] + ".scn"))
+	_build_wilderness()
+
+
+func ensure_zone_loaded(zone_name: String) -> void:
+	for z: WorldZone in _zones:
+		if is_instance_valid(z) and z.name == zone_name:
+			z.ensure_loaded_sync()
+			return
+
+
+func bake_all_zones_to_scenes() -> void:
+	generate_world()
+	for z: WorldZone in _zones:
+		var err := z.bake_to_scene(baked_zones_dir)
+		if err != OK:
+			push_warning("Failed to bake zone %s: %d" % [z.name, err])
+	print("WorldGenerator: Baked %d zones to %s" % [_zones.size(), baked_zones_dir])
 
 
 func _clear_world() -> void:
@@ -149,17 +302,19 @@ func get_height_at(x: float, z: float) -> float:
 	h = lerpf(h, 2.0, _smooth_falloff(p.distance_to(CAMP_NE_POS), 12.0, 19.0))
 	h = lerpf(h, 1.0, _smooth_falloff(p.distance_to(HAMLET_W_POS), 13.0, 20.0))
 	h = lerpf(h, 0.5, _smooth_falloff(p.distance_to(HAMLET_SW_POS), 12.0, 19.0))
-	h = lerpf(h, 3.0, _smooth_falloff(p.distance_to(FORT_W_POS), 13.0, 20.0))
-	h = lerpf(h, 3.0, _smooth_falloff(p.distance_to(FORT_E_POS), 12.0, 19.0))
+	h = lerpf(h, 3.0, _smooth_falloff(p.distance_to(FORT_W_POS), 15.5, 22.5))
+	h = lerpf(h, 3.0, _smooth_falloff(p.distance_to(FORT_E_POS), 15.0, 22.0))
 
-	# Grand Citadel Plateau (y = 10.0)
-	var box_c := maxf(absf(x - CASTLE_POS.x), absf(z - CASTLE_POS.y))
-	h = lerpf(h, 10.0, _smooth_falloff(box_c, 20.0, 30.0))
+	# Grand Citadel + Dungeon + Throne Room Plateau (y = 10.0)
+	var dx_c := maxf(absf(x - CASTLE_POS.x) - 27.0, 0.0)
+	var dz_c := maxf(-114.0 - z, maxf(z - (-38.0), 0.0))
+	var d_plat := maxf(dx_c, dz_c)
+	h = lerpf(h, 10.0, _smooth_falloff(d_plat, 2.0, 12.0))
 
 	# Village -> Castle Ramp (0 -> 10)
-	var d_castle_road := _dist_to_segment(p, VILLAGE_POS, Vector2(0.0, -44.0))
-	if d_castle_road < 8.5 and z <= VILLAGE_POS.y and z >= -46.0:
-		var t_cas := clampf((VILLAGE_POS.y - z) / (VILLAGE_POS.y - (-44.0)), 0.0, 1.0)
+	var d_castle_road := _dist_to_segment(p, VILLAGE_POS, Vector2(0.0, -38.0))
+	if d_castle_road < 8.5 and z <= VILLAGE_POS.y and z >= -40.0:
+		var t_cas := clampf((VILLAGE_POS.y - z) / (VILLAGE_POS.y - (-38.0)), 0.0, 1.0)
 		var ramp_h := lerpf(0.0, 10.0, smoothstep(0.18, 0.92, t_cas))
 		h = lerpf(h, ramp_h, _smooth_falloff(d_castle_road, 3.5, 8.5))
 
@@ -257,8 +412,17 @@ func _build_river_and_bridges() -> void:
 	_generated_root.add_child(_factory.create_bridge(Vector3(44.0, 0.85, 12.5), -0.3, 11.0, 4.8))
 
 
+func _create_zone(zname: String, center: Vector2, struct_r: float = 115.0, detail_r: float = 65.0) -> WorldZone:
+	var z := WorldZone.new(zname, Vector3(center.x, 0.0, center.y), struct_r, detail_r)
+	_generated_root.add_child(z)
+	_zones.append(z)
+	return z
+
+
 func _build_village() -> Vector3:
-	var v := Node3D.new(); v.name = "MainHubVillage"; _generated_root.add_child(v)
+	var zone := _create_zone("MainHubVillage", VILLAGE_POS, 120.0, 68.0)
+	var v := zone.visual_root
+	var vd := zone.detail_root
 	v.add_child(_factory.create_well(Vector3(VILLAGE_POS.x, get_height_at(VILLAGE_POS.x, VILLAGE_POS.y), VILLAGE_POS.y)))
 
 	var houses := [
@@ -269,37 +433,45 @@ func _build_village() -> Vector3:
 		var rot := atan2(VILLAGE_POS.x - hp.x, VILLAGE_POS.y - hp.y)
 		v.add_child(_factory.create_village_house(Vector3(hp.x, get_height_at(hp.x, hp.y), hp.y), rot))
 
-	v.add_child(_factory.create_forge(Vector3(8.5, get_height_at(8.5, 48.0), 48.0), -0.6))
-	v.add_child(_factory.create_market_stall(Vector3(-8.0, get_height_at(-8.0, 50.0), 50.0), 0.5))
-	v.add_child(_factory.create_market_stall(Vector3(0.0, get_height_at(0.0, 64.0), 64.0), PI))
-	_place_glb(v, "res://assets/models/f16/glb/SM_F16_Cart_Two_Wheel_Hay_Loaded.glb", Vector3(-4.5, get_height_at(-4.5, 60.0), 60.0), Vector3.ONE, 35.0)
-	_place_glb(v, "res://assets/models/f16/glb/SM_F16_Barrel_Oak_Hooped.glb", Vector3(-6.0, get_height_at(-6.0, 48.0), 48.0), Vector3.ONE, 0.0)
-	_place_glb(v, "res://assets/models/f16/glb/SM_F16_Crate_Timber.glb", Vector3(-7.2, get_height_at(-7.2, 47.0), 47.0), Vector3.ONE, 25.0)
-	_place_glb(v, "res://assets/models/f16/glb/SM_F16_Table_Set_Watch_Supper.glb", Vector3(4.5, get_height_at(4.5, 58.0), 58.0), Vector3.ONE, 15.0)
-	_place_glb(v, "res://assets/models/f16/glb/SM_F16_Bush_Hazel.glb", Vector3(11.0, get_height_at(11.0, 46.0), 46.0), Vector3.ONE, 0.0)
+	vd.add_child(_factory.create_forge(Vector3(8.5, get_height_at(8.5, 48.0), 48.0), -0.6))
+	vd.add_child(_factory.create_market_stall(Vector3(-8.0, get_height_at(-8.0, 50.0), 50.0), 0.5))
+	vd.add_child(_factory.create_market_stall(Vector3(0.0, get_height_at(0.0, 64.0), 64.0), PI))
+	_place_glb(vd, "res://assets/models/f16/glb/SM_F16_Cart_Two_Wheel_Hay_Loaded.glb", Vector3(-4.5, get_height_at(-4.5, 60.0), 60.0), Vector3.ONE, 35.0)
+	_place_glb(vd, "res://assets/models/f16/glb/SM_F16_Barrel_Oak_Hooped.glb", Vector3(-6.0, get_height_at(-6.0, 48.0), 48.0), Vector3.ONE, 0.0)
+	_place_glb(vd, "res://assets/models/f16/glb/SM_F16_Crate_Timber.glb", Vector3(-7.2, get_height_at(-7.2, 47.0), 47.0), Vector3.ONE, 25.0)
+	_place_glb(vd, "res://assets/models/f16/glb/SM_F16_Table_Set_Watch_Supper.glb", Vector3(4.5, get_height_at(4.5, 58.0), 58.0), Vector3.ONE, 15.0)
+	_place_glb(vd, "res://assets/models/f16/glb/SM_F16_Bush_Hazel.glb", Vector3(11.0, get_height_at(11.0, 46.0), 46.0), Vector3.ONE, 0.0)
 
 	var sp := Vector3(0.0, get_height_at(0.0, 56.0) + 0.25, 56.0)
-	var pm := Marker3D.new(); pm.name = "PlayerSpawnPoint"; pm.position = sp
-	_generated_root.add_child(pm)
+	if not _generated_root.has_node("PlayerSpawnPoint"):
+		var pm := Marker3D.new(); pm.name = "PlayerSpawnPoint"; pm.position = sp
+		_generated_root.add_child(pm)
 	return sp
 
 
 func _build_secondary_hamlets() -> void:
-	var h := Node3D.new(); h.name = "SecondaryHamlets"; _generated_root.add_child(h)
+	var zone := _create_zone("SecondaryHamlets", (HAMLET_W_POS + HAMLET_SW_POS) * 0.5, 115.0, 68.0)
+	var h := zone.visual_root
+	var hd := zone.detail_root
 	for center: Vector2 in [HAMLET_W_POS, HAMLET_SW_POS]:
 		h.add_child(_factory.create_watchtower(Vector3(center.x, get_height_at(center.x, center.y), center.y), 2.6, 8.5))
 		h.add_child(_factory.create_village_house(Vector3(center.x - 6.0, get_height_at(center.x - 6.0, center.y + 5.0), center.y + 5.0), 0.4))
-		h.add_child(_factory.create_loot_chest(Vector3(center.x + 4.5, get_height_at(center.x + 4.5, center.y + 2.0), center.y + 2.0)))
+		hd.add_child(_factory.create_loot_chest(Vector3(center.x + 4.5, get_height_at(center.x + 4.5, center.y + 2.0), center.y + 2.0)))
 		_enemy_spawn_points.append(Vector3(center.x + 3.0, get_height_at(center.x + 3.0, center.y - 4.0) + 0.2, center.y - 4.0))
 		_enemy_spawn_points.append(Vector3(center.x - 3.0, get_height_at(center.x - 3.0, center.y - 5.0) + 0.2, center.y - 5.0))
 
 
 func _build_raider_camps() -> void:
-	var c := Node3D.new(); c.name = "GoblinRaiderCamps"; _generated_root.add_child(c)
-	var spawns_cont := Node3D.new(); spawns_cont.name = "GoblinSpawnPoints"; _generated_root.add_child(spawns_cont)
+	var spawns_cont := _generated_root.get_node_or_null("GoblinSpawnPoints") as Node3D
+	var add_markers := (spawns_cont == null)
+	if add_markers:
+		spawns_cont = Node3D.new(); spawns_cont.name = "GoblinSpawnPoints"; _generated_root.add_child(spawns_cont)
 	var idx := 1
 	for center: Vector2 in [CAMP_E_POS, CAMP_SE_POS, CAMP_NE_POS]:
-		c.add_child(_factory.create_brazier(Vector3(center.x, get_height_at(center.x, center.y), center.y), true))
+		var zone := _create_zone("GoblinCamp_%d" % idx, center, 105.0, 60.0)
+		var c := zone.visual_root
+		var cd := zone.detail_root
+		cd.add_child(_factory.create_brazier(Vector3(center.x, get_height_at(center.x, center.y), center.y), true))
 		for i: int in range(10):
 			var a := float(i) * TAU / 10.0
 			if absf(wrapf(a - PI, -PI, PI)) < 0.45:
@@ -310,73 +482,248 @@ func _build_raider_camps() -> void:
 			var a := float(i) * TAU / 4.0 + 0.4
 			var tx := center.x + cos(a) * 7.5; var tz := center.y + sin(a) * 7.5
 			c.add_child(_factory.create_goblin_tent(Vector3(tx, get_height_at(tx, tz), tz), -a))
-		c.add_child(_factory.create_loot_chest(Vector3(center.x + 3.5, get_height_at(center.x + 3.5, center.y + 3.5), center.y + 3.5)))
-		_place_glb(c, "res://assets/models/dungeon/Skull.glb", Vector3(center.x - 4.0, get_height_at(center.x - 4.0, center.y), center.y), Vector3.ONE * 1.3, 0.0)
-		_place_glb(c, "res://assets/models/dungeon/Barrel.glb", Vector3(center.x + 4.5, get_height_at(center.x + 4.5, center.y - 3.0), center.y - 3.0), Vector3.ONE, 0.0)
+		cd.add_child(_factory.create_loot_chest(Vector3(center.x + 3.5, get_height_at(center.x + 3.5, center.y + 3.5), center.y + 3.5)))
+		_place_glb(cd, "res://assets/models/f16/glb/SM_F16_Fire_Logs_Firedogs.glb", Vector3(center.x, get_height_at(center.x, center.y), center.y), Vector3.ONE * 1.4, 0.0)
+		_place_glb(cd, "res://assets/models/f16/glb/SM_F16_Chopping_Block.glb", Vector3(center.x - 3.5, get_height_at(center.x - 3.5, center.y + 2.5), center.y + 2.5), Vector3.ONE, 25.0)
+		_place_glb(cd, "res://assets/models/f16/glb/SM_F16_Sacks_Grain_Tied_Pair.glb", Vector3(center.x + 4.5, get_height_at(center.x + 4.5, center.y - 3.0), center.y - 3.0), Vector3.ONE, 15.0)
+		_place_glb(cd, "res://assets/models/f16/glb/SM_F16_Cart_Two_Wheel.glb", Vector3(center.x - 5.0, get_height_at(center.x - 5.0, center.y - 4.0), center.y - 4.0), Vector3.ONE, -40.0)
+		_place_glb(cd, "res://assets/models/dungeon/Skull.glb", Vector3(center.x - 4.0, get_height_at(center.x - 4.0, center.y), center.y), Vector3.ONE * 1.3, 0.0)
 		for s: int in range(3):
 			var sa := float(s) * TAU / 3.0
 			var sp := Vector3(center.x + cos(sa) * 5.5, get_height_at(center.x + cos(sa) * 5.5, center.y + sin(sa) * 5.5) + 0.2, center.y + sin(sa) * 5.5)
 			_enemy_spawn_points.append(sp)
-			var m := Marker3D.new(); m.name = "GoblinSpawn_%d" % idx; m.position = sp; spawns_cont.add_child(m)
+			if add_markers:
+				var m := Marker3D.new(); m.name = "GoblinSpawn_%d" % idx; m.position = sp; spawns_cont.add_child(m)
 			idx += 1
 
 
 func _build_mini_castles() -> void:
-	var mc := Node3D.new(); mc.name = "MiniCastles"; _generated_root.add_child(mc)
+	var cob_muddy_xforms: Array[Transform3D] = []
+	var f_idx := 0
 	for center: Vector2 in [FORT_W_POS, FORT_E_POS]:
+		f_idx += 1
+		var zone := _create_zone("MiniCastle_%d" % f_idx, center, 110.0, 60.0)
+		var mc := zone.visual_root
+		var mcd := zone.detail_root
 		var cy := get_height_at(center.x, center.y)
-		mc.add_child(_factory.create_watchtower(Vector3(center.x - 6.0, cy, center.y - 6.0), 2.8, 10.0))
-		mc.add_child(_factory.create_watchtower(Vector3(center.x + 6.0, cy, center.y + 6.0), 2.8, 10.0))
-		mc.add_child(_factory.create_wall_segment(Vector3(center.x, cy, center.y - 6.0), Vector3(10.0, 5.5, 1.6), true))
-		mc.add_child(_factory.create_wall_segment(Vector3(center.x - 6.0, cy, center.y), Vector3(1.6, 5.5, 10.0), false))
-		mc.add_child(_factory.create_loot_chest(Vector3(center.x, cy, center.y)))
+		for gx: int in range(-1, 2):
+			for gz: int in range(-1, 2):
+				cob_muddy_xforms.append(Transform3D(Basis.IDENTITY, Vector3(center.x + float(gx) * 4.0, cy + 0.06, center.y + float(gz) * 4.0)))
+		mc.add_child(_factory.create_watchtower(Vector3(center.x - 6.0, cy, center.y - 6.0), 3.0, 10.0))
+		mc.add_child(_factory.create_watchtower(Vector3(center.x + 6.0, cy, center.y + 6.0), 3.0, 10.0))
+		mc.add_child(_factory.create_wall_segment(Vector3(center.x, cy, center.y - 6.0), Vector3(10.0, 6.5, 1.8), true))
+		mc.add_child(_factory.create_wall_segment(Vector3(center.x - 6.0, cy, center.y), Vector3(1.8, 6.5, 10.0), false))
+		mcd.add_child(_factory.create_brazier(Vector3(center.x - 3.5, cy, center.y - 3.5), false))
+		mcd.add_child(_factory.create_loot_chest(Vector3(center.x, cy, center.y)))
+		_place_glb(mcd, "res://assets/models/f16/glb/SM_F16_Barrel_Oak_Hooped.glb", Vector3(center.x + 3.2, cy, center.y - 4.0), Vector3.ONE, 0.0)
+		_place_glb(mcd, "res://assets/models/f16/glb/SM_F16_Crate_Timber.glb", Vector3(center.x + 4.0, cy, center.y - 3.2), Vector3.ONE, 30.0)
 		_enemy_spawn_points.append(Vector3(center.x + 2.5, cy + 0.2, center.y + 2.0))
 		_enemy_spawn_points.append(Vector3(center.x - 2.5, cy + 0.2, center.y - 2.0))
+	_batch_glb_multimesh(_generated_root, "MiniCastleCobblesMM", "res://assets/models/f16/glb/SM_F16_Ground_Cobbles_Muddy_4m.glb", cob_muddy_xforms, 85.0, true)
 
 
 func _build_underground_crypt() -> void:
-	var cr := Node3D.new(); cr.name = "UndergroundCrypt"; _generated_root.add_child(cr)
+	var zone := _create_zone("UndergroundCrypt", CRYPT_POS, 95.0, 55.0)
+	var cr := zone.visual_root
+	var crd := zone.detail_root
 	var cy := get_height_at(CRYPT_POS.x, CRYPT_POS.y)
 	cr.add_child(_factory.create_obelisk(Vector3(CRYPT_POS.x - 3.5, cy, CRYPT_POS.y + 3.5)))
 	cr.add_child(_factory.create_obelisk(Vector3(CRYPT_POS.x + 3.5, cy, CRYPT_POS.y + 3.5)))
-	cr.add_child(_factory.create_brazier(Vector3(CRYPT_POS.x, cy, CRYPT_POS.y), true))
-	cr.add_child(_factory.create_loot_chest(Vector3(CRYPT_POS.x, cy, CRYPT_POS.y - 4.0)))
+	crd.add_child(_factory.create_brazier(Vector3(CRYPT_POS.x, cy, CRYPT_POS.y), true))
+	crd.add_child(_factory.create_loot_chest(Vector3(CRYPT_POS.x, cy, CRYPT_POS.y - 4.0)))
 	_place_glb(cr, "res://assets/models/dungeon/Column.glb", Vector3(CRYPT_POS.x - 5.5, cy, CRYPT_POS.y - 4.0), Vector3(1.0, 1.8, 1.0), 0.0)
+	_factory._add_cyl_col(cr, 0.85, 7.0, Vector3(CRYPT_POS.x - 5.5, cy + 3.5, CRYPT_POS.y - 4.0))
 	_place_glb(cr, "res://assets/models/dungeon/Column.glb", Vector3(CRYPT_POS.x + 5.5, cy, CRYPT_POS.y - 4.0), Vector3(1.0, 1.8, 1.0), 0.0)
-	_place_glb(cr, "res://assets/models/dungeon/Skull.glb", Vector3(CRYPT_POS.x - 2.0, cy, CRYPT_POS.y - 3.5), Vector3.ONE * 1.4, 20.0)
+	_factory._add_cyl_col(cr, 0.85, 7.0, Vector3(CRYPT_POS.x + 5.5, cy + 3.5, CRYPT_POS.y - 4.0))
+	_place_glb(crd, "res://assets/models/dungeon/Skull.glb", Vector3(CRYPT_POS.x - 2.0, cy, CRYPT_POS.y - 3.5), Vector3.ONE * 1.4, 20.0)
 	_enemy_spawn_points.append(Vector3(CRYPT_POS.x - 3.0, cy + 0.2, CRYPT_POS.y - 2.0))
 	_enemy_spawn_points.append(Vector3(CRYPT_POS.x + 3.0, cy + 0.2, CRYPT_POS.y - 2.0))
 
 
 func _build_grand_citadel() -> Vector3:
-	var cit := Node3D.new(); cit.name = "GrandCitadel"; _generated_root.add_child(cit)
+	var zone := _create_zone("GrandCitadel", Vector2(CASTLE_POS.x, -76.0), 145.0, 78.0)
+	var cit := zone.visual_root
+	var citd := zone.detail_root
 	var cy := 10.0; var cx := CASTLE_POS.x; var cz := CASTLE_POS.y
-	for sx: int in [-1, 1]:
-		for sz: int in [-1, 1]:
-			cit.add_child(_factory.create_watchtower(Vector3(cx + float(sx) * 19.0, cy, cz + float(sz) * 19.0), 3.6, 14.0))
-	cit.add_child(_factory.create_wall_segment(Vector3(cx, cy, cz - 19.0), Vector3(32.0, 8.0, 2.2), true))
-	cit.add_child(_factory.create_wall_segment(Vector3(cx - 19.0, cy, cz), Vector3(2.2, 8.0, 32.0), false))
-	cit.add_child(_factory.create_wall_segment(Vector3(cx + 19.0, cy, cz), Vector3(2.2, 8.0, 32.0), false))
-	cit.add_child(_factory.create_wall_segment(Vector3(cx - 11.0, cy, cz + 19.0), Vector3(10.0, 8.0, 2.2), true))
-	cit.add_child(_factory.create_wall_segment(Vector3(cx + 11.0, cy, cz + 19.0), Vector3(10.0, 8.0, 2.2), true))
-	cit.add_child(_factory.create_watchtower(Vector3(cx - 4.5, cy, cz + 19.0), 2.4, 11.0))
-	cit.add_child(_factory.create_watchtower(Vector3(cx + 4.5, cy, cz + 19.0), 2.4, 11.0))
-	cit.add_child(_factory.create_watchtower(Vector3(cx, cy, cz - 10.0), 5.8, 18.0))
-	cit.add_child(_factory.create_brazier(Vector3(cx - 5.5, cy, cz + 2.0), true))
-	cit.add_child(_factory.create_brazier(Vector3(cx + 5.5, cy, cz + 2.0), true))
-	cit.add_child(_factory.create_loot_chest(Vector3(cx - 12.0, cy, cz - 12.0)))
-	cit.add_child(_factory.create_loot_chest(Vector3(cx + 12.0, cy, cz - 12.0)))
-	_place_glb(cit, "res://assets/models/dungeon/Statue_Horse.glb", Vector3(cx - 7.5, cy, cz + 14.0), Vector3.ONE * 1.2, 45.0)
-	_place_glb(cit, "res://assets/models/dungeon/Statue_Horse.glb", Vector3(cx + 7.5, cy, cz + 14.0), Vector3.ONE * 1.2, -45.0)
-	_place_glb(cit, "res://assets/models/dungeon/Arch_Door.glb", Vector3(cx, cy, cz + 19.0), Vector3.ONE * 1.4, 0.0)
-	_place_glb(cit, "res://assets/models/dungeon/Banner_wall.glb", Vector3(cx - 8.5, cy + 4.5, cz + 18.0), Vector3.ONE * 1.5, 0.0)
-	_place_glb(cit, "res://assets/models/dungeon/Banner_wall.glb", Vector3(cx + 8.5, cy + 4.5, cz + 18.0), Vector3.ONE * 1.5, 0.0)
-	_place_glb(cit, "res://assets/models/dungeon/Sword_WallMount.glb", Vector3(cx - 17.5, cy + 3.0, cz), Vector3.ONE * 1.3, 90.0)
-	_place_glb(cit, "res://assets/models/dungeon/Sword_WallMount.glb", Vector3(cx + 17.5, cy + 3.0, cz), Vector3.ONE * 1.3, -90.0)
 
-	var bp := Vector3(cx, cy + 0.25, cz + 2.0)
-	var bm := Marker3D.new(); bm.name = "BossSpawnPoint"; bm.position = bp; _generated_root.add_child(bm)
+	var cob_std_xforms: Array[Transform3D] = []
+	var cob_track_xforms: Array[Transform3D] = []
+	var cob_mud_xforms: Array[Transform3D] = []
+
+	# 1. Outer Courtyard Cobblestones (batched into 3 MultiMeshInstance3Ds)
+	for gx: int in range(-5, 6):
+		for gz: int in range(-4, 6):
+			var xf := Transform3D(Basis.IDENTITY, Vector3(cx + float(gx) * 4.0, cy + 0.08, -60.0 + float(gz) * 4.0))
+			if gx == 0:
+				cob_track_xforms.append(xf)
+			elif (abs(gx) + abs(gz)) % 3 == 0:
+				cob_mud_xforms.append(xf)
+			else:
+				cob_std_xforms.append(xf)
+
+	# 2. Outer Curtain Walls (watertight, walkable upper ramparts), 4 Corner Towers & Gatehouse (z = -42)
+	for sx: int in [-1, 1]:
+		cit.add_child(_factory.create_watchtower(Vector3(cx + float(sx) * 22.0, cy, -42.0), 4.2, 14.5))
+		cit.add_child(_factory.create_watchtower(Vector3(cx + float(sx) * 22.0, cy, -78.0), 4.2, 14.5))
+	cit.add_child(_factory.create_wall_segment(Vector3(cx - 22.0, cy, -60.0), Vector3(2.2, 8.2, 36.0), false, true, -1))
+	cit.add_child(_factory.create_wall_segment(Vector3(cx + 22.0, cy, -60.0), Vector3(2.2, 8.2, 36.0), false, true, 1))
+	cit.add_child(_factory.create_wall_segment(Vector3(cx - 15.0, cy, -42.0), Vector3(15.0, 8.2, 2.2), true, true, 1))
+	cit.add_child(_factory.create_wall_segment(Vector3(cx + 15.0, cy, -42.0), Vector3(15.0, 8.2, 2.2), true, true, 1))
+	cit.add_child(_factory.create_f16_gatehouse(Vector3(cx, cy, -42.0), "Castle Gate"))
+
+	# Stone Stairs to Upper Floor Ramparts (y = cy + 6.4) + Corner Bypass Bridges + Upper Rampart Chests & Traps
+	cit.add_child(_factory.create_stone_stair(Vector3(cx - 20.6, cy, -47.5), 0.0, 1.0))
+	cit.add_child(_factory.create_stone_stair(Vector3(cx + 19.0, cy, -47.5), 0.0, 1.0))
+	_add_dungeon_roof(cit, Vector3(cx - 17.8, cy + 6.15, -73.8), Vector3(5.6, 0.5, 5.6))
+	_add_dungeon_roof(cit, Vector3(cx + 17.8, cy + 6.15, -73.8), Vector3(5.6, 0.5, 5.6))
+	cit.add_child(_factory.create_stone_stair(Vector3(cx - 15.5, cy, -75.8), 90.0, 1.0))
+	citd.add_child(_factory.create_loot_chest(Vector3(cx - 21.6, cy + 6.4, -64.0)))
+	citd.add_child(_factory.create_loot_chest(Vector3(cx + 21.6, cy + 6.4, -64.0)))
+	_add_spike_trap(citd, Vector3(cx - 21.6, cy + 6.4, -60.0), 0.0)
+	_add_spike_trap(citd, Vector3(cx + 21.6, cy + 6.4, -60.0), 1.4)
+	_add_spike_trap(citd, Vector3(cx - 12.0, cy + 6.4, -78.0), 0.7)
+
+	# Courtyard Spike Trap Gauntlet
+	_add_spike_trap(citd, Vector3(cx - 2.2, cy + 0.05, -50.0), 0.0)
+	_add_spike_trap(citd, Vector3(cx + 2.2, cy + 0.05, -50.0), 1.5)
+	_add_spike_trap(citd, Vector3(cx, cy + 0.05, -61.0), 0.8)
+	_add_spike_trap(citd, Vector3(cx, cy + 0.05, -69.0), 2.1)
+
+	# Courtyard details, guard chamber (with aligned collision) & flags anchored on gatehouse
+	var gc := Node3D.new(); gc.position = Vector3(cx - 14.5, cy, -56.0); gc.rotation_degrees.y = 90.0; cit.add_child(gc)
+	_place_glb(gc, "res://assets/models/f16/glb/SM_F16_Guard_Chamber_Shell.glb", Vector3(-5.4, 0, 6.3), Vector3.ONE, 0.0)
+	_factory._add_box_col(gc, Vector3(5.2, 3.6, 5.2), Vector3(0, 1.8, 0))
+	_place_glb(citd, "res://assets/models/f16/glb/SM_F16_Flag_Pennon_Green_White.glb", Vector3(cx - 5.0, cy + 10.4, -39.0), Vector3.ONE, 0.0)
+	_place_glb(citd, "res://assets/models/f16/glb/SM_F16_Flag_Pennon_Green_White.glb", Vector3(cx + 5.0, cy + 10.4, -39.0), Vector3.ONE, 0.0)
+	_place_glb(citd, "res://assets/models/f16/glb/SM_F16_Cart_Two_Wheel.glb", Vector3(cx + 12.0, cy, -54.0), Vector3.ONE, -35.0)
+	_place_glb(citd, "res://assets/models/f16/glb/SM_F16_Barrel_Oak_Hooped.glb", Vector3(cx - 13.5, cy, -64.0), Vector3.ONE, 0.0)
+	_place_glb(citd, "res://assets/models/f16/glb/SM_F16_Crate_Timber.glb", Vector3(cx - 14.5, cy, -62.5), Vector3.ONE, 20.0)
+	_place_glb(citd, "res://assets/models/f16/glb/SM_F16_Hay_Pile_Loose.glb", Vector3(cx + 13.0, cy, -57.0), Vector3.ONE, 40.0)
+	citd.add_child(_factory.create_brazier(Vector3(cx - 6.0, cy, -52.0), true))
+	citd.add_child(_factory.create_brazier(Vector3(cx + 6.0, cy, -52.0), true))
+	citd.add_child(_factory.create_loot_chest(Vector3(cx - 16.0, cy, -72.0)))
+	citd.add_child(_factory.create_loot_chest(Vector3(cx + 16.0, cy, -72.0)))
+
+	# 3. Inner Dungeon Gatehouse (z = -78) & Enclosed Stone Dungeon Hall (z = -78 to -98)
+	cit.add_child(_factory.create_wall_segment(Vector3(cx - 15.0, cy, -78.0), Vector3(15.0, 8.2, 2.2), true, true, 0))
+	cit.add_child(_factory.create_wall_segment(Vector3(cx + 15.0, cy, -78.0), Vector3(15.0, 8.2, 2.2), true, true, 0))
+	cit.add_child(_factory.create_f16_gatehouse(Vector3(cx, cy, -78.0), "Dungeon Gate"))
+	# Upper rampart bypass around Inner Gatehouse (z = -78) onto 2nd-floor Dungeon Skybridge
+	_add_dungeon_roof(cit, Vector3(cx - 10.0, cy + 6.15, -80.5), Vector3(5.0, 0.5, 5.0))
+	_add_dungeon_roof(cit, Vector3(cx + 10.0, cy + 6.15, -80.5), Vector3(5.0, 0.5, 5.0))
+
+	cit.add_child(_factory.create_wall_segment(Vector3(cx - 8.5, cy, -88.0), Vector3(2.2, 8.2, 20.0), false))
+	cit.add_child(_factory.create_wall_segment(Vector3(cx + 8.5, cy, -88.0), Vector3(2.2, 8.2, 20.0), false))
+	# 2nd-Floor Upper Walkway / Roof over Dungeon Hall (y = cy + 6.4)
+	_add_dungeon_roof(cit, Vector3(cx, cy + 6.15, -88.0), Vector3(17.5, 0.5, 20.5))
+	# Parapets along 2nd-floor Dungeon Skybridge
+	_factory._add_solid_box(cit, Vector3(0.5, 1.4, 20.0), Vector3(cx - 8.2, cy + 7.1, -88.0), _factory._dark_stone_mat)
+	_factory._add_solid_box(cit, Vector3(0.5, 1.4, 20.0), Vector3(cx + 8.2, cy + 7.1, -88.0), _factory._dark_stone_mat)
+	for dz: float in [-81.0, -85.0, -89.0, -93.0, -97.0]:
+		for dx: float in [-4.0, 0.0, 4.0]:
+			cob_mud_xforms.append(Transform3D(Basis.IDENTITY, Vector3(cx + dx, cy + 0.08, dz)))
+	for pz: float in [-84.0, -92.0]:
+		_place_glb(cit, "res://assets/models/dungeon/Column.glb", Vector3(cx - 5.2, cy, pz), Vector3(1.1, 1.85, 1.1), 0.0)
+		_factory._add_cyl_col(cit, 0.9, 7.5, Vector3(cx - 5.2, cy + 3.75, pz))
+		_place_glb(cit, "res://assets/models/dungeon/Column.glb", Vector3(cx + 5.2, cy, pz), Vector3(1.1, 1.85, 1.1), 0.0)
+		_factory._add_cyl_col(cit, 0.9, 7.5, Vector3(cx + 5.2, cy + 3.75, pz))
+		citd.add_child(_factory.create_brazier(Vector3(cx - 4.2, cy, pz + 1.4), true))
+		citd.add_child(_factory.create_brazier(Vector3(cx + 4.2, cy, pz + 1.4), true))
+		_place_glb(citd, "res://assets/models/dungeon/Skull.glb", Vector3(cx - 6.8, cy, pz - 1.2), Vector3.ONE * 1.2, 25.0)
+	citd.add_child(_factory.create_loot_chest(Vector3(cx + 6.5, cy, -88.0)))
+
+	# Dungeon Hall Spike Trap Gauntlet
+	_add_spike_trap(citd, Vector3(cx - 2.0, cy + 0.05, -82.0), 0.0)
+	_add_spike_trap(citd, Vector3(cx + 2.0, cy + 0.05, -86.0), 1.3)
+	_add_spike_trap(citd, Vector3(cx - 2.0, cy + 0.05, -90.0), 2.2)
+	_add_spike_trap(citd, Vector3(cx + 2.0, cy + 0.05, -94.0), 0.6)
+	_add_spike_trap(citd, Vector3(cx, cy + 0.05, -96.8), 1.8)
+
+	# 4. Two-Story Boss Throne Room (z = -98 to -112, 24m x 14m) with 2nd-Floor Boss Sanctum (y = cy + 6.4)
+	cit.add_child(_factory.create_wall_segment(Vector3(cx - 10.5, cy, -98.0), Vector3(5.0, 12.0, 2.2), true))
+	cit.add_child(_factory.create_wall_segment(Vector3(cx + 10.5, cy, -98.0), Vector3(5.0, 12.0, 2.2), true))
+	cit.add_child(_factory.create_wall_segment(Vector3(cx - 12.0, cy, -105.0), Vector3(2.2, 12.0, 14.0), false))
+	cit.add_child(_factory.create_wall_segment(Vector3(cx + 12.0, cy, -105.0), Vector3(2.2, 12.0, 14.0), false))
+	cit.add_child(_factory.create_wall_segment(Vector3(cx, cy, -112.0), Vector3(24.0, 12.0, 2.2), true))
+	cit.add_child(_factory.create_watchtower(Vector3(cx - 12.0, cy, -112.0), 3.6, 18.0))
+	cit.add_child(_factory.create_watchtower(Vector3(cx + 12.0, cy, -112.0), 3.6, 18.0))
+	_add_dungeon_roof(cit, Vector3(cx, cy + 13.5, -105.0), Vector3(25.0, 0.9, 15.0))
+	# 2nd-Floor Boss Arena Deck (y = cy + 6.4) leaving stairwell openings on left & right (x = -8..-5.5 and +5.5..+8)
+	_add_dungeon_roof(cit, Vector3(cx, cy + 6.15, -105.0), Vector3(11.0, 0.5, 14.0))
+	_add_dungeon_roof(cit, Vector3(cx, cy + 6.15, -109.5), Vector3(24.0, 0.5, 5.0))
+	# Cobblestones on 2nd-floor Boss Sanctum & Skybridge
+	for sz: float in [-84.0, -88.0, -92.0, -96.0, -100.0, -104.0, -108.0]:
+		for sx: float in [-4.0, 0.0, 4.0]:
+			cob_std_xforms.append(Transform3D(Basis.IDENTITY, Vector3(cx + sx, cy + 6.42, sz)))
+	# Parapet railings along 2nd-floor Boss Sanctum inner stairwell edges
+	_factory._add_solid_box(cit, Vector3(0.35, 1.2, 8.5), Vector3(cx - 5.4, cy + 7.0, -103.0), _factory._dark_stone_mat)
+	_factory._add_solid_box(cit, Vector3(0.35, 1.2, 8.5), Vector3(cx + 5.4, cy + 7.0, -103.0), _factory._dark_stone_mat)
+	cit.add_child(_factory.create_stone_stair(Vector3(cx - 7.6, cy, -99.0), 0.0, 1.0))
+	cit.add_child(_factory.create_stone_stair(Vector3(cx + 6.0, cy, -99.0), 0.0, 1.0))
+	# 2nd-floor Boss Sanctum Braziers & Chests
+	citd.add_child(_factory.create_brazier(Vector3(cx - 4.8, cy + 6.4, -103.0), true))
+	citd.add_child(_factory.create_brazier(Vector3(cx + 4.8, cy + 6.4, -103.0), true))
+	citd.add_child(_factory.create_loot_chest(Vector3(cx - 9.5, cy + 6.4, -110.0)))
+	citd.add_child(_factory.create_loot_chest(Vector3(cx + 9.5, cy + 6.4, -110.0)))
+	for tz: float in [-100.0, -104.0, -108.0]:
+		for tx: float in [-8.0, -4.0, 0.0, 4.0, 8.0]:
+			cob_std_xforms.append(Transform3D(Basis.IDENTITY, Vector3(cx + tx, cy + 0.08, tz)))
+	_place_glb(citd, "res://assets/models/f16/glb/SM_F16_Fireplace_Hooded_Stone.glb", Vector3(cx, cy, -110.2), Vector3.ONE * 1.35, 0.0)
+	_place_glb(citd, "res://assets/models/f16/glb/SM_F16_Rack_Spears_Wall.glb", Vector3(cx - 5.5, cy, -110.5), Vector3.ONE, 0.0)
+	_place_glb(citd, "res://assets/models/f16/glb/SM_F16_Rack_Spears_Wall.glb", Vector3(cx + 5.5, cy, -110.5), Vector3.ONE, 0.0)
+	_place_glb(citd, "res://assets/models/f16/glb/SM_F16_Shield_Heater_Arms.glb", Vector3(cx - 2.5, cy + 3.4, -110.5), Vector3.ONE * 1.4, 0.0)
+	_place_glb(citd, "res://assets/models/f16/glb/SM_F16_Shield_Heater_Arms.glb", Vector3(cx + 2.5, cy + 3.4, -110.5), Vector3.ONE * 1.4, 0.0)
+	citd.add_child(_factory.create_brazier(Vector3(cx - 6.5, cy, -102.0), true))
+	citd.add_child(_factory.create_brazier(Vector3(cx + 6.5, cy, -102.0), true))
+	citd.add_child(_factory.create_loot_chest(Vector3(cx - 9.5, cy, -109.0)))
+	citd.add_child(_factory.create_loot_chest(Vector3(cx + 9.5, cy, -109.0)))
+
+	_batch_glb_multimesh(cit, "CitadelCobblesStdMM", "res://assets/models/f16/glb/SM_F16_Ground_Cobbles_4m.glb", cob_std_xforms, 100.0, true)
+	_batch_glb_multimesh(cit, "CitadelCobblesTrackMM", "res://assets/models/f16/glb/SM_F16_Ground_Cobbles_Cart_Track_4m.glb", cob_track_xforms, 100.0, true)
+	_batch_glb_multimesh(cit, "CitadelCobblesMudMM", "res://assets/models/f16/glb/SM_F16_Ground_Cobbles_Muddy_4m.glb", cob_mud_xforms, 100.0, true)
+
+	var bp := Vector3(cx, cy + 6.65, -105.5)
+	if not _generated_root.has_node("BossSpawnPoint"):
+		var bm := Marker3D.new(); bm.name = "BossSpawnPoint"; bm.position = bp; _generated_root.add_child(bm)
 	return bp
+
+
+func _add_spike_trap(parent: Node3D, pos: Vector3, phase: float = 0.0) -> void:
+	var trap := SpikeTrap.new()
+	trap.position = pos
+	trap.phase_offset = phase
+	parent.add_child(trap)
+
+
+func _batch_glb_multimesh(parent: Node3D, mname: String, path: String, xforms: Array[Transform3D], vis_end: float, no_shadow: bool) -> void:
+	if xforms.is_empty():
+		return
+	var packed := _load_glb_cached(path)
+	if not packed:
+		return
+	var mesh := _factory._extract_first_mesh(packed)
+	if not mesh:
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	_commit_mm(parent, mname, mm, xforms, vis_end, no_shadow)
+
+
+func _add_dungeon_roof(parent: Node3D, pos: Vector3, sz: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = sz
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.12, 0.12, 0.13); mat.roughness = 0.94
+	bm.material = mat; mi.mesh = bm; mi.position = pos
+	parent.add_child(mi)
+	var sb := StaticBody3D.new(); var cs := CollisionShape3D.new()
+	var b := BoxShape3D.new(); b.size = sz
+	cs.shape = b; cs.position = pos; sb.add_child(cs); parent.add_child(sb)
+	var occ := OccluderInstance3D.new()
+	var box_occ := BoxOccluder3D.new(); box_occ.size = sz
+	occ.occluder = box_occ; occ.position = pos
+	parent.add_child(occ)
 
 
 func _build_wilderness() -> void:
@@ -396,7 +743,7 @@ func _build_wilderness() -> void:
 		var x := _rng.randf_range(-half, half); var z := _rng.randf_range(-half, half)
 		if _is_excluded(x, z): continue
 		var y := get_height_at(x, z); var sc := _rng.randf_range(0.75, 1.45)
-		t_xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(x, y - 0.1, z)))
+		t_xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(x, y - 0.28, z)))
 		var sb := StaticBody3D.new(); var cs := CollisionShape3D.new()
 		var cyl := CylinderShape3D.new(); cyl.radius = 0.32 * sc; cyl.height = 2.8 * sc
 		cs.shape = cyl; cs.position = Vector3(x, y + 1.4 * sc, z); sb.add_child(cs); wild.add_child(sb)
@@ -405,23 +752,27 @@ func _build_wilderness() -> void:
 		var x := _rng.randf_range(-half, half); var z := _rng.randf_range(-half, half)
 		if _is_excluded(x, z): continue
 		var sc := _rng.randf_range(0.5, 1.6)
-		r_xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc * 1.2, sc * 0.75, sc)), Vector3(x, get_height_at(x, z) + 0.1, z)))
+		r_xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc * 1.2, sc * 0.75, sc)), Vector3(x, get_height_at(x, z) - 0.18, z)))
 
 	for i: int in range(200):
 		var x := _rng.randf_range(-half, half); var z := _rng.randf_range(-half, half)
 		if _is_excluded(x, z): continue
-		g_xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(x, get_height_at(x, z), z)))
+		g_xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(x, get_height_at(x, z) - 0.05, z)))
 
-	_commit_mm(wild, "ForestTreesMultiMesh", tree_mm, t_xforms)
-	_commit_mm(wild, "BouldersMultiMesh", rock_mm, r_xforms)
-	_commit_mm(wild, "GrassMultiMesh", grass_mm, g_xforms)
+	_commit_mm(wild, "ForestTreesMultiMesh", tree_mm, t_xforms, 125.0, false)
+	_commit_mm(wild, "BouldersMultiMesh", rock_mm, r_xforms, 95.0, false)
+	_commit_mm(wild, "GrassMultiMesh", grass_mm, g_xforms, 45.0, true)
 
 
-func _commit_mm(parent: Node3D, mname: String, mm: MultiMesh, xforms: Array[Transform3D]) -> void:
+func _commit_mm(parent: Node3D, mname: String, mm: MultiMesh, xforms: Array[Transform3D], vis_end: float = 110.0, no_shadow: bool = false) -> void:
 	mm.instance_count = xforms.size()
 	for i: int in range(xforms.size()):
 		mm.set_instance_transform(i, xforms[i])
 	var mmi := MultiMeshInstance3D.new(); mmi.name = mname; mmi.multimesh = mm
+	mmi.visibility_range_end = vis_end
+	mmi.visibility_range_end_margin = 12.0
+	if no_shadow:
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mmi)
 
 
@@ -429,40 +780,59 @@ func _is_excluded(x: float, z: float) -> bool:
 	var p := Vector2(x, z)
 	for poi: Vector2 in [VILLAGE_POS, CAMP_E_POS, CAMP_SE_POS, CAMP_NE_POS, HAMLET_W_POS, HAMLET_SW_POS, FORT_W_POS, FORT_E_POS, CRYPT_POS]:
 		if p.distance_to(poi) < 17.0: return true
-	if absf(x - CASTLE_POS.x) < 25.0 and absf(z - CASTLE_POS.y) < 25.0: return true
+	if absf(x - CASTLE_POS.x) < 30.0 and z < -34.0 and z > -116.0: return true
 	if absf(z - (14.0 + sin(x * 0.05) * 6.0)) < 6.0: return true
-	if _dist_to_segment(p, VILLAGE_POS, Vector2(0.0, -44.0)) < 6.5: return true
+	if _dist_to_segment(p, VILLAGE_POS, Vector2(0.0, -38.0)) < 6.5: return true
 	if _dist_to_segment(p, VILLAGE_POS, CAMP_E_POS) < 5.5: return true
 	return false
 
 
-func _place_glb(parent: Node3D, path: String, pos: Vector3, sc: Vector3, rot_y_deg: float) -> void:
+func _load_glb_cached(path: String) -> PackedScene:
+	if _glb_cache.has(path):
+		return _glb_cache[path] as PackedScene
 	if not ResourceLoader.exists(path):
-		return
+		return null
 	var packed := load(path) as PackedScene
+	_glb_cache[path] = packed
+	return packed
+
+
+func _place_glb(parent: Node3D, path: String, pos: Vector3, sc: Vector3, rot_y_deg: float) -> void:
+	var packed := _load_glb_cached(path)
 	if not packed:
 		return
 	var inst := packed.instantiate() as Node3D
 	inst.position = pos
 	inst.scale = sc
 	inst.rotation_degrees.y = rot_y_deg
+	var no_shadow := ("Hay" in path or "Bush" in path or "Skull" in path)
+	_factory._apply_mesh_cull(inst, 70.0, no_shadow)
 	parent.add_child(inst)
 
 
 func _spawn_enemies_and_boss(boss_spawn: Vector3) -> void:
-	var enemy_scene := asset_config.dark_knight_enemy_scene if asset_config else null
-	var boss_scene := asset_config.castle_boss_scene if asset_config else null
+	var enemy_packed := load("res://scenes/enemy.tscn") as PackedScene
+	if not enemy_packed:
+		return
 
 	for i: int in range(_enemy_spawn_points.size()):
-		var e := EnemyAI.new()
-		e.name = "WorldEnemy_%d" % (i + 1)
-		e.custom_model_scene = enemy_scene
+		var e := enemy_packed.instantiate()
+		var is_mage := (i % 3 == 1)
+		e.enemy_name = "Dark Wizard" if is_mage else "Castle Knight"
+		e.enemy_style = "wizard" if is_mage else "knight"
+		e.max_hp = 75.0 if is_mage else 90.0
 		e.position = _enemy_spawn_points[i]
 		_generated_root.add_child(e)
 
-	var boss := BossController.new()
-	boss.name = "CitadelBoss"
-	boss.custom_model_scene = boss_scene
-	boss.minion_scene = enemy_scene
+	var boss := enemy_packed.instantiate()
+	boss.enemy_name = "Dread Lord Malakor"
+	boss.enemy_style = "knight"
+	boss.is_boss = true
+	boss.is_final_boss = true
+	boss.max_hp = 420.0
+	boss.attack_damage = 28.0
+	boss.chase_speed = 5.0
+	boss.detect_range = 16.0
+	boss.gold_reward = 300
 	boss.position = boss_spawn
 	_generated_root.add_child(boss)

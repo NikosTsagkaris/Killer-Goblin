@@ -1,0 +1,38 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://7x26bbaqcibj"
+path.s3tc="res://.godot/imported/SM_F16_Ladder_Oak_4m_T_F16_Oak_Grey_BaseColor.jpg-6af2c0213ff0649487fa0e8e020b12e5.s3tc.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "17e5895ad4c75748ef63ee129060640c"
+}
+
+[deps]
+
+source_file="res://assets/models/f16/glb/SM_F16_Ladder_Oak_4m_T_F16_Oak_Grey_BaseColor.jpg"
+dest_files=["res://.godot/imported/SM_F16_Ladder_Oak_4m_T_F16_Oak_Grey_BaseColor.jpg-6af2c0213ff0649487fa0e8e020b12e5.s3tc.ctex"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=0

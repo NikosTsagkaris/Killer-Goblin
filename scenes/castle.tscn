@@ -37,6 +37,7 @@ fog_density = 0.0045
 fog_aerial_perspective = 0.6
 
 [sub_resource type="NavigationMesh" id="NavigationMesh_world"]
+geometry_parsed_geometry_type = 1
 agent_height = 1.9
 agent_radius = 0.55
 agent_max_climb = 0.55
@@ -59,7 +60,8 @@ light_color = Color(0.95, 0.86, 0.72, 1)
 light_energy = 1.25
 shadow_enabled = true
 shadow_blur = 1.5
-directional_shadow_max_distance = 120.0
+directional_shadow_mode = 1
+directional_shadow_max_distance = 90.0
 
 [node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
 navigation_mesh = SubResource("NavigationMesh_world")
@@ -67,7 +69,7 @@ navigation_mesh = SubResource("NavigationMesh_world")
 [node name="WorldGenerator" type="Node3D" parent="NavigationRegion3D"]
 script = ExtResource("1_world_gen")
 map_size = 240.0
-spawn_ai_on_ready = null
+spawn_ai_on_ready = false
 factory_path = NodePath("ProceduralBuildingFactory")
 
 [node name="ProceduralBuildingFactory" type="Node" parent="NavigationRegion3D/WorldGenerator"]

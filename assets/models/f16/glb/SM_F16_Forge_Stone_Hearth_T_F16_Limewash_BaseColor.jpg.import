@@ -1,0 +1,38 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://df0aasm7ay5l0"
+path.s3tc="res://.godot/imported/SM_F16_Forge_Stone_Hearth_T_F16_Limewash_BaseColor.jpg-ac78a198e377cf41ecefd81e2339f42d.s3tc.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "b0e88a10ce446d77b517aa5b34da0f6e"
+}
+
+[deps]
+
+source_file="res://assets/models/f16/glb/SM_F16_Forge_Stone_Hearth_T_F16_Limewash_BaseColor.jpg"
+dest_files=["res://.godot/imported/SM_F16_Forge_Stone_Hearth_T_F16_Limewash_BaseColor.jpg-ac78a198e377cf41ecefd81e2339f42d.s3tc.ctex"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=0

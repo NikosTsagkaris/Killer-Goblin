@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cdyu4uk0dwb24"
-path="res://.godot/imported/SM_F16_Tree_Oak_8m_T_F16_Bark_Oak_Normal.jpg-bb40879177567c0722d5e1f5b067ecde.ctex"
+path.s3tc="res://.godot/imported/SM_F16_Tree_Oak_8m_T_F16_Bark_Oak_Normal.jpg-bb40879177567c0722d5e1f5b067ecde.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "871751220a336db9da12afc9755cce5c"
@@ -14,24 +15,24 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/f16/glb/SM_F16_Tree_Oak_8m_T_F16_Bark_Oak_Normal.jpg"
-dest_files=["res://.godot/imported/SM_F16_Tree_Oak_8m_T_F16_Bark_Oak_Normal.jpg-bb40879177567c0722d5e1f5b067ecde.ctex"]
+dest_files=["res://.godot/imported/SM_F16_Tree_Oak_8m_T_F16_Bark_Oak_Normal.jpg-bb40879177567c0722d5e1f5b067ecde.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-roughness/mode=0
-roughness/src_normal=""
+roughness/mode=1
+roughness/src_normal="res://assets/models/f16/glb/SM_F16_Tree_Oak_8m_T_F16_Bark_Oak_Normal.jpg"
 process/fix_alpha_border=true
 process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

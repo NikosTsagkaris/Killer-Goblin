@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bxts3l7unmrol"
-path="res://.godot/imported/SM_F16_Wall_Buttress_Flat_T_F16_Mortar_BaseColor.jpg-32507fd5c43a464ca5b156f90603ddcd.ctex"
+path.s3tc="res://.godot/imported/SM_F16_Wall_Buttress_Flat_T_F16_Mortar_BaseColor.jpg-32507fd5c43a464ca5b156f90603ddcd.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "36f0523aed2339b7eeffe2d7fea1c071"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/f16/glb/SM_F16_Wall_Buttress_Flat_T_F16_Mortar_BaseColor.jpg"
-dest_files=["res://.godot/imported/SM_F16_Wall_Buttress_Flat_T_F16_Mortar_BaseColor.jpg-32507fd5c43a464ca5b156f90603ddcd.ctex"]
+dest_files=["res://.godot/imported/SM_F16_Wall_Buttress_Flat_T_F16_Mortar_BaseColor.jpg-32507fd5c43a464ca5b156f90603ddcd.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -34,4 +35,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

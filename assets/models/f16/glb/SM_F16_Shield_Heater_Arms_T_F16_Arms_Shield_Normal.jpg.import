@@ -1,0 +1,38 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://dqx51befat7aa"
+path.s3tc="res://.godot/imported/SM_F16_Shield_Heater_Arms_T_F16_Arms_Shield_Normal.jpg-6f845a8ef7d96a5d3124e6842b6d4cbd.s3tc.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "4f9e8b4acd8618d307552651098113db"
+}
+
+[deps]
+
+source_file="res://assets/models/f16/glb/SM_F16_Shield_Heater_Arms_T_F16_Arms_Shield_Normal.jpg"
+dest_files=["res://.godot/imported/SM_F16_Shield_Heater_Arms_T_F16_Arms_Shield_Normal.jpg-6f845a8ef7d96a5d3124e6842b6d4cbd.s3tc.ctex"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=1
+roughness/src_normal="res://assets/models/f16/glb/SM_F16_Shield_Heater_Arms_T_F16_Arms_Shield_Normal.jpg"
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=0

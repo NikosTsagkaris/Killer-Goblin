@@ -33,11 +33,11 @@ float noise2d(vec2 p) {
 
 float fbm(vec2 p) {
 	float v = 0.0;
-	float amp = 0.5;
-	for (int i = 0; i < 4; i++) {
+	float amp = 0.55;
+	for (int i = 0; i < 2; i++) {
 		v += amp * noise2d(p);
 		p *= 2.07;
-		amp *= 0.5;
+		amp *= 0.45;
 	}
 	return v;
 }
@@ -82,11 +82,11 @@ void fragment() {
 	rough = mix(rough, 0.74, clamp(road_w + camp_w, 0.0, 1.0));
 	rough = mix(rough, 0.80, plaza_w);
 
-	// Procedural micro-bump normal perturbation
+	// Procedural micro-bump normal perturbation (fast 1-octave noise)
 	float eps = 0.08;
-	float h0 = fbm(v_world_pos.xz * 1.6);
-	float hx = fbm((v_world_pos.xz + vec2(eps, 0.0)) * 1.6);
-	float hz = fbm((v_world_pos.xz + vec2(0.0, eps)) * 1.6);
+	float h0 = noise2d(v_world_pos.xz * 1.6);
+	float hx = noise2d((v_world_pos.xz + vec2(eps, 0.0)) * 1.6);
+	float hz = noise2d((v_world_pos.xz + vec2(0.0, eps)) * 1.6);
 	vec3 proc_n = normalize(vec3((h0 - hx) * 2.2, 1.0, (h0 - hz) * 2.2));
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(mix(v_world_normal, proc_n, 0.35)), 0.0)).xyz);
 

@@ -1,0 +1,38 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://ban402d3hchjj"
+path.s3tc="res://.godot/imported/SM_F16_Gate_Drum_r290_T_F16_Stone_Warm_BaseColor.jpg-521515e6d6ed0e2c6b1bc5571aafb427.s3tc.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "428e8ed907538be97b2a160a92002748"
+}
+
+[deps]
+
+source_file="res://assets/models/f16/glb/SM_F16_Gate_Drum_r290_T_F16_Stone_Warm_BaseColor.jpg"
+dest_files=["res://.godot/imported/SM_F16_Gate_Drum_r290_T_F16_Stone_Warm_BaseColor.jpg-521515e6d6ed0e2c6b1bc5571aafb427.s3tc.ctex"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=0
