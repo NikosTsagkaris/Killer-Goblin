@@ -115,8 +115,6 @@ func start_new_game(diff: String = "normal", slot: int = 1) -> void:
 	difficulty = diff
 	active_slot = clampi(slot, 1, 3)
 	player.difficulty = diff
-	if world_gen and world_gen.has_method("ensure_zone_loaded"):
-		world_gen.ensure_zone_loaded("GrandCitadel")
 	_spawn_enemies()
 	_apply_difficulty_to_existing_enemies()
 	player.gameplay_active = true
@@ -190,8 +188,6 @@ func continue_saved_game(diff: String = "normal", slot: int = 1) -> void:
 	difficulty = diff
 	active_slot = clampi(slot, 1, 3)
 	player.difficulty = diff
-	if world_gen and world_gen.has_method("ensure_zone_loaded"):
-		world_gen.ensure_zone_loaded("GrandCitadel")
 	_spawn_enemies()
 	_apply_difficulty_to_existing_enemies()
 	_load_save(active_slot)

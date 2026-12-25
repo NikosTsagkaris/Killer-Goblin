@@ -14,7 +14,7 @@ signal world_generated(player_spawn: Vector3, goblin_spawns: Array[Vector3], bos
 
 @export var world_seed: int = 1337
 @export var map_size: float = 440.0
-@export var tree_count: int = 1800
+@export var tree_count: int = 900
 @export var auto_generate_on_ready: bool = true
 @export var spawn_ai_on_ready: bool = true
 @export var use_baked_zones: bool = true
@@ -75,7 +75,7 @@ func _ready() -> void:
 			generate_world()
 	elif auto_generate_on_ready:
 		map_size = maxf(map_size, 440.0)
-		tree_count = maxi(tree_count, 1800)
+		tree_count = maxi(tree_count, 900)
 		generate_world_progressive()
 
 
@@ -223,7 +223,7 @@ func _has_baked_zones() -> bool:
 
 func _attach_baked_zones() -> void:
 	var specs := [
-		["GrandCitadel", Vector2(CASTLE_POS.x, -76.0), 210.0, 115.0],
+		["GrandCitadel", Vector2(CASTLE_POS.x, -76.0), 155.0, 95.0],
 		["SecondaryHamlets", (HAMLET_W_POS + HAMLET_SW_POS) * 0.5, 115.0, 68.0],
 		["GoblinCamp_1", CAMP_E_POS, 105.0, 60.0],
 		["GoblinCamp_4", CAMP_SE_POS, 105.0, 60.0],
@@ -613,7 +613,7 @@ func _build_frontier_outposts() -> void:
 
 
 func _build_grand_citadel() -> Vector3:
-	var zone := _create_zone("GrandCitadel", Vector2(CASTLE_POS.x, -76.0), 210.0, 115.0)
+	var zone := _create_zone("GrandCitadel", Vector2(CASTLE_POS.x, -76.0), 155.0, 95.0)
 	var cit := zone.visual_root
 	var citd := zone.detail_root
 	var cy := 10.0; var cx := CASTLE_POS.x

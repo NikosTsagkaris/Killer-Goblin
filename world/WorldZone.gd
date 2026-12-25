@@ -68,6 +68,11 @@ func update_lod(focus_pos: Vector3, allow_load: bool = true) -> bool:
 	var dist_sq := dx * dx + dz * dz
 	var loaded_now := false
 
+	var unload_r := structure_radius + 45.0
+	if _load_state == 0 and scene_path != "" and dist_sq > unload_r * unload_r:
+		_unload_zone()
+		return false
+
 	var want_struct := dist_sq <= structure_radius * structure_radius
 	if _load_state == 1 and want_struct and scene_path != "" and allow_load:
 		var packed := ResourceLoader.load(scene_path) as PackedScene
@@ -101,6 +106,20 @@ func update_lod(focus_pos: Vector3, allow_load: bool = true) -> bool:
 
 func mark_deferred_scene(p_scene_path: String) -> void:
 	scene_path = p_scene_path
+	_load_state = 1
+
+
+func _unload_zone() -> void:
+	_lights.clear()
+	_particles.clear()
+	if visual_root:
+		for c: Node in visual_root.get_children():
+			c.queue_free()
+	if detail_root:
+		for c: Node in detail_root.get_children():
+			c.queue_free()
+	_structures_active = false
+	_details_active = false
 	_load_state = 1
 
 
