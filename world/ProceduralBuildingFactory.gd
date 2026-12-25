@@ -242,11 +242,11 @@ func create_wall_segment(pos: Vector3, size: Vector3, along_x: bool, walkable_to
 		root_w.position = pos
 		if not along_x:
 			root_w.rotation_degrees.y = 90.0
-		var length := size.x if along_x else size.z
+		var w_len := size.x if along_x else size.z
 		var h_scale := clampf(size.y / 8.2, 0.65, 1.35)
-		var cursor := -length * 0.5
-		while cursor < length * 0.5 - 0.5:
-			var rem := length * 0.5 - cursor
+		var cursor := -w_len * 0.5
+		while cursor < w_len * 0.5 - 0.5:
+			var rem := w_len * 0.5 - cursor
 			var use_10 := rem >= 7.5
 			var seg_len := 10.0 if use_10 else 5.0
 			var seg_path := f16_10 if use_10 else f16_5
@@ -262,13 +262,13 @@ func create_wall_segment(pos: Vector3, size: Vector3, along_x: bool, walkable_to
 			cursor += seg_len
 		if walkable_top:
 			var deck_h := 6.37 * h_scale
-			_add_box_col(root_w, Vector3(length, deck_h, 2.55), Vector3(0, deck_h * 0.5, 0.0))
+			_add_box_col(root_w, Vector3(w_len, deck_h, 2.55), Vector3(0, deck_h * 0.5, 0.0))
 			if parapet_side != 0:
-				_add_box_col(root_w, Vector3(length, 2.0, 0.45), Vector3(0, deck_h + 1.0, float(parapet_side) * 1.05))
+				_add_box_col(root_w, Vector3(w_len, 2.0, 0.45), Vector3(0, deck_h + 1.0, float(parapet_side) * 1.05))
 		else:
-			_add_box_col(root_w, Vector3(length, size.y, 2.8), Vector3(0, size.y * 0.5, 0.0))
+			_add_box_col(root_w, Vector3(w_len, size.y, 2.8), Vector3(0, size.y * 0.5, 0.0))
 		var occ_w := OccluderInstance3D.new()
-		var box_occ_w := BoxOccluder3D.new(); box_occ_w.size = Vector3(length, size.y * 0.85, 1.6)
+		var box_occ_w := BoxOccluder3D.new(); box_occ_w.size = Vector3(w_len, size.y * 0.85, 1.6)
 		occ_w.occluder = box_occ_w; occ_w.position = Vector3(0, size.y * 0.45, 0.0)
 		root_w.add_child(occ_w)
 		return root_w
@@ -436,8 +436,8 @@ func create_forge(pos: Vector3, rot_y: float) -> Node3D:
 		_spawn_f16(root_f, "SM_F16_Trough_Quench_Oak.glb", Vector3(2.1, 0, 0.4), Vector3.ONE, 90.0)
 		_spawn_f16(root_f, "SM_F16_Grindstone_Cradle_Crank.glb", Vector3(-1.8, 0, 1.7), Vector3.ONE, -30.0)
 		_spawn_f16(root_f, "SM_F16_Rack_Tools_Smithy_Wall.glb", Vector3(0.0, 1.5, -0.9), Vector3.ONE, 0.0)
-		var l := OmniLight3D.new(); l.light_color = Color(1.0, 0.48, 0.14); l.light_energy = 2.8; l.omni_range = 10.0
-		l.position = Vector3(0, 1.4, 0.5); root_f.add_child(l)
+		var forge_l := OmniLight3D.new(); forge_l.light_color = Color(1.0, 0.48, 0.14); forge_l.light_energy = 2.8; forge_l.omni_range = 10.0
+		forge_l.position = Vector3(0, 1.4, 0.5); root_f.add_child(forge_l)
 		_add_box_col(root_f, Vector3(2.4, 2.2, 2.0), Vector3(0, 1.1, 0))
 		return root_f
 	var root := Node3D.new()

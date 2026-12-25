@@ -544,7 +544,7 @@ func _build_grand_citadel() -> Vector3:
 	var zone := _create_zone("GrandCitadel", Vector2(CASTLE_POS.x, -76.0), 145.0, 78.0)
 	var cit := zone.visual_root
 	var citd := zone.detail_root
-	var cy := 10.0; var cx := CASTLE_POS.x; var cz := CASTLE_POS.y
+	var cy := 10.0; var cx := CASTLE_POS.x
 
 	var cob_std_xforms: Array[Transform3D] = []
 	var cob_track_xforms: Array[Transform3D] = []

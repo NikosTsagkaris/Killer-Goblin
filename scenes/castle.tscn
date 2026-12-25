@@ -1,4 +1,4 @@
-[gd_scene format=4 uid="uid://kv80ecn3bgl6"]
+[gd_scene load_steps=11 format=4 uid="uid://kv80ecn3bgl6"]
 
 [ext_resource type="Script" uid="uid://ctqd16ru3yhlc" path="res://world/WorldGenerator.gd" id="1_world_gen"]
 [ext_resource type="Script" uid="uid://b1r741mrn6ax2" path="res://world/ProceduralBuildingFactory.gd" id="2_factory"]
@@ -42,25 +42,22 @@ fog_aerial_perspective = 0.6
 
 [sub_resource type="NavigationMesh" id="NavigationMesh_world"]
 geometry_parsed_geometry_type = 1
-cell_size = 0.25
-cell_height = 0.25
-agent_height = 1.9
-agent_radius = 0.55
-agent_max_climb = 0.55
+agent_height = 2.0
+agent_max_climb = 0.5
 agent_max_slope = 50.0
 
-[node name="CastleScene" type="Node3D" unique_id=1630173715]
+[node name="CastleScene" type="Node3D"]
 script = ExtResource("4_game_ctrl")
 
-[node name="MusicPlayer" type="AudioStreamPlayer" parent="." unique_id=2143968604]
+[node name="MusicPlayer" type="AudioStreamPlayer" parent="."]
 stream = SubResource("AudioStreamMP3_7pkwf")
 volume_db = -6.0
 autoplay = true
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1258430582]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_castle")
 
-[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1136547756]
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.819152, -0.454519, 0.350226, 0, 0.610145, 0.79229, -0.573576, -0.649006, 0.499801, 0, 45, 0)
 light_color = Color(0.95, 0.86, 0.72, 1)
 light_energy = 1.25
@@ -69,20 +66,20 @@ shadow_blur = 1.5
 directional_shadow_mode = 1
 directional_shadow_max_distance = 90.0
 
-[node name="NavigationRegion3D" type="NavigationRegion3D" parent="." unique_id=300139232]
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
 navigation_mesh = SubResource("NavigationMesh_world")
 
-[node name="WorldGenerator" type="Node3D" parent="NavigationRegion3D" unique_id=371577026]
+[node name="WorldGenerator" type="Node3D" parent="NavigationRegion3D"]
 script = ExtResource("1_world_gen")
 map_size = 240.0
 spawn_ai_on_ready = false
 factory_path = NodePath("ProceduralBuildingFactory")
 
-[node name="ProceduralBuildingFactory" type="Node" parent="NavigationRegion3D/WorldGenerator" unique_id=1541214806]
+[node name="ProceduralBuildingFactory" type="Node" parent="NavigationRegion3D/WorldGenerator"]
 script = ExtResource("2_factory")
 
-[node name="Player" parent="." unique_id=1665880032 instance=ExtResource("3_player_scene")]
+[node name="Player" parent="." instance=ExtResource("3_player_scene")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 25)
 
-[node name="HUD" type="CanvasLayer" parent="." unique_id=853336167]
+[node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("5_hud_script")

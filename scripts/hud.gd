@@ -204,7 +204,7 @@ func set_quest_text(txt: String) -> void:
 
 
 func show_victory(total_gold: int, play_time: float, kills: int) -> void:
-	var mins := int(play_time) / 60
+	var mins := int(floor(play_time / 60.0))
 	var secs := int(play_time) % 60
 	_victory_label.text = "DREAD LORD MALAKOR SLAIN!\nTime: %02d:%02d  |  Guards Slain: %d\nTotal Gold Plundered: %d" % [mins, secs, kills, total_gold]
 	_victory_panel.visible = true
@@ -522,10 +522,10 @@ func _build_gameplay_hud() -> void:
 	_target_hp_bar = _make_bar(Color(0.82, 0.18, 0.18), 270)
 	t_box.add_child(_target_name_lbl); t_box.add_child(_target_hp_bar)
 
-	var tr := PanelContainer.new(); tr.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	tr.offset_left = -350; tr.offset_top = 16; tr.offset_right = -16; tr.offset_bottom = 240
-	_gameplay_root.add_child(tr)
-	_quest_label = Label.new(); _quest_label.text = "QUEST: Siege of the Keep"; tr.add_child(_pad(_quest_label, 10))
+	var quest_panel := PanelContainer.new(); quest_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	quest_panel.offset_left = -350; quest_panel.offset_top = 16; quest_panel.offset_right = -16; quest_panel.offset_bottom = 240
+	_gameplay_root.add_child(quest_panel)
+	_quest_label = Label.new(); _quest_label.text = "QUEST: Siege of the Keep"; quest_panel.add_child(_pad(_quest_label, 10))
 
 	var bc := HBoxContainer.new(); bc.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	bc.offset_left = -310; bc.offset_top = -84; bc.offset_right = 310; bc.offset_bottom = -16

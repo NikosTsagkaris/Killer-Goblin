@@ -10,7 +10,6 @@ signal chest_opened(gold_reward: int)
 
 var opened: bool = false
 var _lid: Node3D
-var _prompt_lbl: Label3D
 
 
 func _ready() -> void:
