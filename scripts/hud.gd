@@ -60,6 +60,7 @@ var _music_slider: HSlider
 var _sfx_slider: HSlider
 var _mute_check: CheckButton
 var _font_select: OptionButton
+var _gfx_select: OptionButton
 var _sens_slider: HSlider
 var _fs_check: CheckButton
 var _options_return_to: String = "home"
@@ -316,7 +317,7 @@ func _close_options(apply: bool) -> void:
 		_muted = _mute_check.button_pressed
 		_mute_btn.text = "Music: OFF" if _muted else "Music: ON"
 		if _controller and _controller.has_method("save_settings"):
-			_controller.save_settings(_music_slider.value, _sfx_slider.value, _sens_slider.value, _fs_check.button_pressed, font_sz, _muted)
+			_controller.save_settings(_music_slider.value, _sfx_slider.value, _sens_slider.value, _fs_check.button_pressed, font_sz, _muted, _gfx_select.selected)
 	if _options_return_to == "home":
 		_home_root.visible = true
 	else:
@@ -683,6 +684,11 @@ func _build_zomboid_options() -> void:
 	_font_select.add_item("Small (14px)"); _font_select.add_item("Medium (16px)"); _font_select.add_item("Large (20px)")
 	_font_select.select(1); _font_select.item_selected.connect(_on_font_changed)
 	_tab_display.add_child(_font_select)
+	var g_lbl := Label.new(); g_lbl.text = "Graphics Quality:"; _tab_display.add_child(g_lbl)
+	_gfx_select = OptionButton.new()
+	_gfx_select.add_item("Low (Max FPS)"); _gfx_select.add_item("Medium (Balanced)"); _gfx_select.add_item("High (Full Shadows)")
+	_gfx_select.select(1)
+	_tab_display.add_child(_gfx_select)
 	_fs_check = CheckButton.new(); _fs_check.text = "Fullscreen"; _tab_display.add_child(_fs_check)
 	main_v.add_child(_tab_display)
 

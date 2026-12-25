@@ -5,7 +5,7 @@ signal died(enemy: Node3D, is_boss: bool, is_final_boss: bool, drop_pos: Vector3
 enum State { PATROL, CHASE, ATTACK, DEAD }
 
 @export var enemy_name: String = "Castle Knight"
-@export var enemy_style: String = "knight" # "goblin" or "knight"
+@export var enemy_style: String = "knight" # "knight" or "wizard"
 @export var is_ranged: bool = false
 @export var is_boss: bool = false
 @export var is_final_boss: bool = false
@@ -31,32 +31,40 @@ var _attack_timer: float = 0.0
 var _attack_anim_time: float = 0.0
 var _telegraph_timer: float = 0.0
 var _telegraph_ring: MeshInstance3D = null
-var _walk_phase: float = 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity") * 2.5
 var _player: Node3D = null
-var _weapon_pivot: Node3D = null
 var _body_root: Node3D = null
 var _anim_player: AnimationPlayer = null
+var _skeleton: Skeleton3D = null
+var _root_bones: Array[int] = []
+var _root_rest_positions: Dictionary = {}
 var _current_anim: String = ""
 var _nav_agent: NavigationAgent3D = null
 
 
 func _ready() -> void:
 	add_to_group("enemies")
+	is_ranged = (enemy_style == "wizard")
+	if is_ranged:
+		detect_range = maxf(detect_range, 16.0)
+		attack_range = maxf(attack_range, 12.0)
+	else:
+		attack_range = 2.2
 	hp = max_hp
 	_spawn_pos = global_position
 	_nav_agent = NavigationAgent3D.new()
 	_nav_agent.path_desired_distance = 0.6
 	_nav_agent.target_desired_distance = 0.8
 	add_child(_nav_agent)
+
 	_build_visual()
 	_pick_patrol_point()
 	if is_final_boss:
-		visual.scale = Vector3.ONE * 1.25
-		$HPBar.position.y = 3.25
+		visual.scale = Vector3.ONE * 1.35
+		$HPBar.position.y = 3.45
 	elif is_boss:
-		visual.scale = Vector3.ONE * 1.12
-		$HPBar.position.y = 2.75
+		visual.scale = Vector3.ONE * 1.18
+		$HPBar.position.y = 2.95
 	_build_telegraph_ring()
 	_update_hp_bar()
 
@@ -80,71 +88,80 @@ func _build_visual() -> void:
 	_body_root = Node3D.new()
 	visual.add_child(_body_root)
 
-	if enemy_style == "knight":
-		var knight_path := "res://assets/models/knight/KnightCharacter.glb"
-		if ResourceLoader.exists(knight_path):
-			var packed := load(knight_path) as PackedScene
-			if packed:
-				var inst := packed.instantiate()
-				inst.scale = Vector3.ONE * 0.52
-				_body_root.add_child(inst)
-				var tint := Color(0.32, 0.18, 0.22) if is_final_boss else Color(0.45, 0.48, 0.54)
-				_apply_dark_tint(inst, tint)
-				_anim_player = _find_anim_player(inst)
-				_equip_knight_gear(inst)
-				if _anim_player:
-					for a_name: String in ["HumanArmature|Idle", "HumanArmature|Idle_swordRight", "HumanArmature|Walking", "HumanArmature|Run", "HumanArmature|Run_swordRight"]:
-						if _anim_player.has_animation(a_name):
-							_anim_player.get_animation(a_name).loop_mode = Animation.LOOP_LINEAR
-					_play_anim("HumanArmature|Idle_swordRight")
-				return
-	else:
-		var glb_path := "res://assets/models/base_basic_shaded.glb"
-		if ResourceLoader.exists(glb_path):
-			var packed := load(glb_path) as PackedScene
-			if packed:
-				var inst := packed.instantiate()
-				_body_root.add_child(inst)
-				_apply_dark_tint(inst, Color(0.58, 0.42, 0.42))
-
-		_weapon_pivot = Node3D.new()
-		_weapon_pivot.position = Vector3(-0.44, 1.05, 0.12)
-		_body_root.add_child(_weapon_pivot)
-		var wp_path := "res://assets/models/knight/Axe_Double.glb"
-		if ResourceLoader.exists(wp_path):
-			var wp_packed := load(wp_path) as PackedScene
-			if wp_packed:
-				var wp := wp_packed.instantiate()
-				wp.scale = Vector3.ONE * 0.85
-				wp.position = Vector3(0, 0.2, 0)
-				_weapon_pivot.add_child(wp)
-
-
-func _equip_knight_gear(inst: Node) -> void:
-	var skel := _find_skeleton(inst)
-	if not skel:
+	var base_dir := "res://assets/models/wizard" if enemy_style == "wizard" else "res://assets/models/goblin_armed"
+	var idle_path := base_dir + "/idle.glb"
+	if not ResourceLoader.exists(idle_path):
 		return
-
-	var helm_file := "Helmet3.glb" if is_final_boss else ("Helmet2.glb" if is_boss else "Helmet1.glb")
-	_attach_to_bone(skel, "Head", "res://assets/models/knight/" + helm_file, Vector3.ONE * 0.01, Vector3(0, 0.001, 0), Vector3.ZERO)
-	_attach_to_bone(skel, "Torso", "res://assets/models/knight/ShoulderPads.glb", Vector3.ONE * 0.01, Vector3(0, 0.002, 0), Vector3.ZERO)
-	_attach_to_bone(skel, "Palm.R", "res://assets/models/knight/Sword.glb", Vector3.ONE * 0.014, Vector3.ZERO, Vector3(90, 0, 0))
-
-
-func _attach_to_bone(skel: Skeleton3D, bone: String, path: String, sc: Vector3, pos: Vector3, rot_deg: Vector3) -> void:
-	if not ResourceLoader.exists(path) or skel.find_bone(bone) == -1:
-		return
-	var packed := load(path) as PackedScene
+	var packed := load(idle_path) as PackedScene
 	if not packed:
 		return
-	var ba := BoneAttachment3D.new()
-	ba.bone_name = bone
-	skel.add_child(ba)
-	var item := packed.instantiate()
-	item.scale = sc
-	item.position = pos
-	item.rotation_degrees = rot_deg
-	ba.add_child(item)
+	var inst := packed.instantiate()
+	inst.scale = Vector3.ONE * 2.05
+	inst.rotation_degrees.y = -90.0
+	_body_root.add_child(inst)
+
+	if is_final_boss:
+		_apply_dark_tint(inst, Color(0.55, 0.30, 0.35))
+	elif is_boss:
+		_apply_dark_tint(inst, Color(0.75, 0.65, 0.65))
+
+	_skeleton = _find_skeleton(inst)
+	if _skeleton:
+		for b_name: String in ["Root", "Hip", "Hips", "Pelvis"]:
+			var idx := _skeleton.find_bone(b_name)
+			if idx != -1 and not _root_bones.has(idx):
+				_root_bones.append(idx)
+				_root_rest_positions[idx] = _skeleton.get_bone_rest(idx).origin
+		if not _skeleton.skeleton_updated.is_connected(_lock_skeleton_in_place):
+			_skeleton.skeleton_updated.connect(_lock_skeleton_in_place)
+
+	_anim_player = _find_anim_player(inst)
+	if _anim_player:
+		var lib := _anim_player.get_animation_library("")
+		var extra_clips := {
+			"walk": base_dir + "/walk.glb",
+			"run": base_dir + "/run.glb",
+			"fall": base_dir + "/fall.glb",
+		}
+		if ResourceLoader.exists(base_dir + "/hit.glb"):
+			extra_clips["slash"] = base_dir + "/hit.glb"
+		elif ResourceLoader.exists(base_dir + "/cast.glb"):
+			extra_clips["slash"] = base_dir + "/cast.glb"
+		for anim_name: String in extra_clips.keys():
+			var p: String = extra_clips[anim_name]
+			if ResourceLoader.exists(p):
+				var apack := load(p) as PackedScene
+				if apack:
+					var tmp := apack.instantiate()
+					var tmp_ap := _find_anim_player(tmp)
+					if tmp_ap:
+						var src_name := anim_name
+						if not tmp_ap.has_animation(src_name) and tmp_ap.get_animation_list().size() > 0:
+							src_name = tmp_ap.get_animation_list()[0]
+						if tmp_ap.has_animation(src_name):
+							var anim_copy := tmp_ap.get_animation(src_name).duplicate() as Animation
+							_strip_root_motion(anim_copy)
+							lib.add_animation(anim_name, anim_copy)
+					tmp.free()
+		for loop_name: String in ["idle", "walk", "run"]:
+			if _anim_player.has_animation(loop_name):
+				_anim_player.get_animation(loop_name).loop_mode = Animation.LOOP_LINEAR
+		_play_anim("idle", 0.0)
+
+
+func _strip_root_motion(anim: Animation) -> void:
+	for t: int in range(anim.get_track_count() - 1, -1, -1):
+		if anim.track_get_type(t) == Animation.TYPE_POSITION_3D:
+			var path_str := String(anim.track_get_path(t))
+			if path_str.ends_with("Hip") or path_str.ends_with("Hips") or path_str.ends_with("Pelvis") or path_str.ends_with("Root") or path_str.ends_with("Armature"):
+				anim.remove_track(t)
+
+
+func _lock_skeleton_in_place() -> void:
+	if not _skeleton:
+		return
+	for idx: int in _root_bones:
+		_skeleton.set_bone_pose_position(idx, _root_rest_positions[idx])
 
 
 func _find_skeleton(node: Node) -> Skeleton3D:
@@ -167,7 +184,7 @@ func _find_anim_player(node: Node) -> AnimationPlayer:
 	return null
 
 
-func _play_anim(anim_name: String, blend: float = 0.15) -> void:
+func _play_anim(anim_name: String, blend: float = 0.14) -> void:
 	if not _anim_player or _current_anim == anim_name:
 		return
 	if _anim_player.has_animation(anim_name):
@@ -235,7 +252,7 @@ func _physics_process(delta: float) -> void:
 			_do_attack(delta)
 
 	move_and_slide()
-	_animate_visual(delta)
+	_animate_visual()
 
 
 func _do_patrol(delta: float) -> void:
@@ -282,9 +299,8 @@ func _do_attack(delta: float) -> void:
 		_attack_anim_time = 0.55
 		if _telegraph_ring:
 			_telegraph_ring.visible = true
-		if _anim_player:
-			_current_anim = ""
-			_play_anim("HumanArmature|Run_swordAttack", 0.08)
+		_current_anim = ""
+		_play_anim("slash", 0.08)
 
 
 func _execute_attack() -> void:
@@ -308,37 +324,16 @@ func _face_direction(dir: Vector3, delta: float) -> void:
 	visual.rotation.y = lerp_angle(visual.rotation.y, target_yaw, 10.0 * delta)
 
 
-func _animate_visual(delta: float) -> void:
+func _animate_visual() -> void:
+	if _attack_anim_time > 0.0:
+		return
 	var horiz := Vector2(velocity.x, velocity.z).length()
-	if _anim_player:
-		if _attack_anim_time > 0.0:
-			return
-		if horiz > 3.5:
-			_play_anim("HumanArmature|Run_swordRight", 0.15)
-		elif horiz > 0.25:
-			_play_anim("HumanArmature|Walking", 0.15)
-		else:
-			_play_anim("HumanArmature|Idle_swordRight", 0.2)
-		return
-
-	if not _body_root:
-		return
-	if horiz > 0.2:
-		_walk_phase += delta * (12.5 if horiz > 3.5 else 9.0)
-		_body_root.position.y = absf(sin(_walk_phase)) * 0.075
-		_body_root.rotation.z = sin(_walk_phase) * 0.055
-		_body_root.rotation.x = deg_to_rad(10.0 if horiz > 3.5 else 5.0)
+	if horiz > 3.5:
+		_play_anim("run", 0.14)
+	elif horiz > 0.2:
+		_play_anim("walk", 0.14)
 	else:
-		_body_root.position.y = lerp(_body_root.position.y, 0.0, 10.0 * delta)
-		_body_root.rotation.z = lerp(_body_root.rotation.z, 0.0, 10.0 * delta)
-		_body_root.rotation.x = lerp(_body_root.rotation.x, 0.0, 10.0 * delta)
-
-	if _weapon_pivot:
-		if _attack_anim_time > 0.0:
-			var swing := sin((1.0 - _attack_anim_time / 0.50) * PI)
-			_weapon_pivot.rotation.x = lerpf(-0.3, 1.85, swing)
-		else:
-			_weapon_pivot.rotation.x = lerp(_weapon_pivot.rotation.x, -0.25, 12.0 * delta)
+		_play_anim("idle", 0.18)
 
 
 func take_damage(amount: float, from_pos: Vector3, is_crit: bool = false) -> void:
@@ -383,18 +378,12 @@ func _die() -> void:
 	$HPBar.visible = false
 	emit_signal("died", self, is_boss, is_final_boss, global_position)
 
-	if _anim_player and _anim_player.has_animation("HumanArmature|Death"):
-		_current_anim = ""
-		_play_anim("HumanArmature|Death", 0.1)
-		var tw := create_tween()
-		tw.tween_interval(2.2)
-		tw.tween_callback(queue_free)
-	else:
-		var tw := create_tween()
-		tw.tween_property(visual, "rotation:x", deg_to_rad(-88.0), 0.35)
-		tw.parallel().tween_property(visual, "position:y", 0.25, 0.35)
-		tw.tween_interval(1.6)
-		tw.tween_callback(queue_free)
+	_current_anim = ""
+	_play_anim("fall", 0.1)
+
+	var tw := create_tween()
+	tw.tween_interval(2.2)
+	tw.tween_callback(queue_free)
 
 
 func _update_hp_bar() -> void:

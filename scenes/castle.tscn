@@ -1,18 +1,19 @@
-[gd_scene load_steps=10 format=3 uid="uid://kv80ecn3bgl6"]
+[gd_scene load_steps=11 format=3 uid="uid://kv80ecn3bgl6"]
 
-[ext_resource type="Script" uid="uid://ba6l4w3yn2cvg" path="res://scripts/castle_builder.gd" id="1_castle_builder"]
-[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player_scene"]
-[ext_resource type="Script" uid="uid://btc7hpbs6m4s" path="res://scripts/game_controller.gd" id="3_game_ctrl"]
-[ext_resource type="Script" uid="uid://crg8t7tbrmeso" path="res://scripts/hud.gd" id="4_hud_script"]
-[ext_resource type="AudioStream" uid="uid://bxv1fx0xrhjn2" path="res://assets/audio/castle_theme.mp3" id="5_music_mp3"]
+[ext_resource type="Script" uid="uid://ctqd16ru3yhlc" path="res://world/WorldGenerator.gd" id="1_world_gen"]
+[ext_resource type="Script" uid="uid://b1r741mrn6ax2" path="res://world/ProceduralBuildingFactory.gd" id="2_factory"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="3_player_scene"]
+[ext_resource type="Script" uid="uid://btc7hpbs6m4s" path="res://scripts/game_controller.gd" id="4_game_ctrl"]
+[ext_resource type="Script" uid="uid://crg8t7tbrmeso" path="res://scripts/hud.gd" id="5_hud_script"]
+[ext_resource type="AudioStream" uid="uid://bxv1fx0xrhjn2" path="res://assets/audio/castle_theme.mp3" id="6_music_mp3"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_castle"]
-sky_top_color = Color(0.08, 0.11, 0.18, 1)
-sky_horizon_color = Color(0.32, 0.29, 0.28, 1)
-ground_bottom_color = Color(0.06, 0.07, 0.06, 1)
-ground_horizon_color = Color(0.2, 0.19, 0.18, 1)
-sun_angle_max = 24.0
-sun_curve = 0.09
+sky_top_color = Color(0.11, 0.16, 0.26, 1)
+sky_horizon_color = Color(0.45, 0.4, 0.36, 1)
+ground_bottom_color = Color(0.07, 0.09, 0.07, 1)
+ground_horizon_color = Color(0.24, 0.23, 0.2, 1)
+sun_angle_max = 28.0
+sun_curve = 0.1
 
 [sub_resource type="Sky" id="Sky_castle"]
 sky_material = SubResource("ProceduralSkyMaterial_castle")
@@ -21,27 +22,31 @@ sky_material = SubResource("ProceduralSkyMaterial_castle")
 background_mode = 2
 sky = SubResource("Sky_castle")
 ambient_light_source = 3
-ambient_light_color = Color(0.36, 0.4, 0.48, 1)
-ambient_light_energy = 0.28
+ambient_light_color = Color(0.44, 0.48, 0.56, 1)
+ambient_light_energy = 0.4
 tonemap_mode = 3
+tonemap_white = 6.0
 ssao_enabled = true
-ssao_radius = 1.6
-ssao_intensity = 2.2
+ssao_radius = 1.5
 glow_enabled = true
-glow_intensity = 0.55
+glow_intensity = 0.4
+glow_hdr_threshold = 1.1
 fog_enabled = true
-fog_light_color = Color(0.24, 0.24, 0.27, 1)
-fog_density = 0.0038
+fog_light_color = Color(0.28, 0.3, 0.34, 1)
+fog_density = 0.0045
+fog_aerial_perspective = 0.6
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_grass"]
-albedo_color = Color(0.11, 0.14, 0.09, 1)
-roughness = 0.98
+[sub_resource type="NavigationMesh" id="NavigationMesh_world"]
+agent_height = 1.9
+agent_radius = 0.55
+agent_max_climb = 0.55
+agent_max_slope = 50.0
 
 [node name="CastleScene" type="Node3D"]
-script = ExtResource("3_game_ctrl")
+script = ExtResource("4_game_ctrl")
 
 [node name="MusicPlayer" type="AudioStreamPlayer" parent="."]
-stream = ExtResource("5_music_mp3")
+stream = ExtResource("6_music_mp3")
 volume_db = -6.0
 autoplay = true
 
@@ -49,23 +54,27 @@ autoplay = true
 environment = SubResource("Environment_castle")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.819152, -0.454519, 0.350226, 0, 0.610145, 0.79229, -0.573576, -0.649006, 0.499801, 0, 28, 0)
-light_color = Color(0.88, 0.78, 0.66, 1)
-light_energy = 1.15
+transform = Transform3D(0.819152, -0.454519, 0.350226, 0, 0.610145, 0.79229, -0.573576, -0.649006, 0.499801, 0, 45, 0)
+light_color = Color(0.95, 0.86, 0.72, 1)
+light_energy = 1.25
 shadow_enabled = true
-directional_shadow_max_distance = 180.0
+shadow_blur = 1.5
+directional_shadow_max_distance = 120.0
 
-[node name="OuterGround" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-use_collision = true
-size = Vector3(800, 1, 800)
-material = SubResource("StandardMaterial3D_grass")
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavigationMesh_world")
 
-[node name="CastleArchitecture" type="Node3D" parent="."]
-script = ExtResource("1_castle_builder")
+[node name="WorldGenerator" type="Node3D" parent="NavigationRegion3D"]
+script = ExtResource("1_world_gen")
+map_size = 240.0
+spawn_ai_on_ready = null
+factory_path = NodePath("ProceduralBuildingFactory")
 
-[node name="Player" parent="." instance=ExtResource("2_player_scene")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 115)
+[node name="ProceduralBuildingFactory" type="Node" parent="NavigationRegion3D/WorldGenerator"]
+script = ExtResource("2_factory")
+
+[node name="Player" parent="." instance=ExtResource("3_player_scene")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 25)
 
 [node name="HUD" type="CanvasLayer" parent="."]
-script = ExtResource("4_hud_script")
+script = ExtResource("5_hud_script")

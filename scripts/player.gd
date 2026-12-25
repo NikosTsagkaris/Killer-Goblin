@@ -112,6 +112,7 @@ var _root_bones: Array[int] = []
 var _root_rest_positions: Dictionary = {}
 var _current_anim: String = ""
 var _hurt_time: float = 0.0
+var _attack_anim_time: float = 0.0
 
 
 func _ready() -> void:
@@ -234,18 +235,6 @@ func _build_weapon() -> void:
 			_weapon_pivot.add_child(inst)
 			return
 
-	_weapon_pivot = Node3D.new()
-	_weapon_pivot.position = Vector3(-0.40, 0.95, 0.14)
-	visual_pivot.add_child(_weapon_pivot)
-	if ResourceLoader.exists(sw_path):
-		var packed := load(sw_path) as PackedScene
-		if packed:
-			var inst := packed.instantiate()
-			inst.scale = Vector3.ONE * 0.14
-			inst.position = Vector3(0, 0.05, 0)
-			_weapon_pivot.add_child(inst)
-			_weapon_pivot.rotation_degrees = Vector3(22, 0, -14)
-
 
 func _find_skeleton(node: Node) -> Skeleton3D:
 	if node is Skeleton3D:
@@ -352,6 +341,7 @@ func _physics_process(delta: float) -> void:
 	_cd5 = maxf(0.0, _cd5 - delta)
 	_basic_cd = maxf(0.0, _basic_cd - delta)
 	_hurt_time = maxf(0.0, _hurt_time - delta)
+	_attack_anim_time = maxf(0.0, _attack_anim_time - delta)
 	_invuln_time = maxf(0.0, _invuln_time - delta)
 	_update_lock_on(delta)
 	if _combo > 0:
@@ -506,7 +496,10 @@ func _update_procedural_animation(delta: float, is_sprinting: bool) -> void:
 		if _roll_pivot:
 			_roll_pivot.rotation.x = 0.0
 		_anim_player.speed_scale = 1.0
-		if _hurt_time > 0.0:
+		if _attack_anim_time > 0.0:
+			_anim_player.speed_scale = 1.35
+			_play_anim("slash", 0.05)
+		elif _hurt_time > 0.0:
 			_play_anim("hurt", 0.05)
 		elif moving:
 			var running := is_sprinting or horiz_speed > 4.8
@@ -606,6 +599,8 @@ func _try_basic_cast() -> void:
 	_basic_cd = 0.34
 	_basic_step = (_basic_step + 1) % 4
 	_swing_time = 0.22
+	_attack_anim_time = 0.42
+	_current_anim = ""
 	var is_finisher := _basic_step == 3
 	if sfx:
 		sfx.play("slash", 0.12, -3.5)
@@ -678,6 +673,8 @@ func _try_skill_cleave() -> void:
 	_cd1 = CD1_MAX
 	stamina -= 12.0
 	_swing_time = 0.25
+	_attack_anim_time = 0.45
+	_current_anim = ""
 	if sfx:
 		sfx.play("slash", 0.1, -3.0)
 
@@ -711,6 +708,8 @@ func _try_skill_whirlwind() -> void:
 	_cd2 = CD2_MAX
 	stamina -= 26.0
 	_spin_time = 0.35
+	_attack_anim_time = 0.45
+	_current_anim = ""
 	if sfx:
 		sfx.play("slash", 0.08, -1.0)
 	_spawn_ring_vfx(global_position + Vector3(0, 0.9, 0), 3.4, Color(0.95, 0.32, 0.18))
