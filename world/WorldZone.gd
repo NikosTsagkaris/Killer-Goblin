@@ -62,27 +62,22 @@ func _collect_fx_and_optimize(node: Node, is_detail: bool) -> void:
 		_collect_fx_and_optimize(c, is_detail)
 
 
-func update_lod(focus_pos: Vector3) -> void:
+func update_lod(focus_pos: Vector3, allow_load: bool = true) -> bool:
 	var dx := focus_pos.x - zone_center.x
 	var dz := focus_pos.z - zone_center.z
 	var dist_sq := dx * dx + dz * dz
+	var loaded_now := false
 
 	var want_struct := dist_sq <= structure_radius * structure_radius
-	if _load_state == 1 and want_struct and scene_path != "":
-		ResourceLoader.load_threaded_request(scene_path, "", false)
-		_load_state = 2
-	elif _load_state == 2:
-		var status := ResourceLoader.load_threaded_get_status(scene_path)
-		if status == ResourceLoader.THREAD_LOAD_LOADED:
-			var packed := ResourceLoader.load_threaded_get(scene_path) as PackedScene
-			if packed:
-				var inst := packed.instantiate()
-				add_child(inst)
-				_rebind_roots(inst)
-				finalize_zone()
-			_load_state = 0
-		elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			_load_state = 0
+	if _load_state == 1 and want_struct and scene_path != "" and allow_load:
+		var packed := ResourceLoader.load(scene_path) as PackedScene
+		if packed:
+			var inst := packed.instantiate()
+			add_child(inst)
+			_rebind_roots(inst)
+			finalize_zone()
+		_load_state = 0
+		loaded_now = true
 
 	if want_struct != _structures_active:
 		_structures_active = want_struct
@@ -101,6 +96,7 @@ func update_lod(focus_pos: Vector3) -> void:
 			if is_instance_valid(gp):
 				gp.emitting = want_detail
 				gp.visible = want_detail
+	return loaded_now
 
 
 func mark_deferred_scene(p_scene_path: String) -> void:

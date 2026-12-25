@@ -24,9 +24,11 @@ func _process(delta: float) -> void:
 	_timer = 0.0
 
 	var focus_pos := _get_focus_position()
+	var loaded_one := false
 	for z: WorldZone in _zones:
 		if is_instance_valid(z):
-			z.update_lod(focus_pos)
+			if z.update_lod(focus_pos, not loaded_one):
+				loaded_one = true
 
 
 func _get_focus_position() -> Vector3:
