@@ -18,6 +18,7 @@ func _ready() -> void:
 	_build_gate()
 
 
+# Build portcullis, oak gate leaves, and physical blocker collider
 func _build_gate() -> void:
 	var port_p := "res://assets/models/f16/glb/SM_F16_Portcullis_Oak_Iron.glb"
 	if ResourceLoader.exists(port_p):
@@ -51,6 +52,7 @@ func _build_gate() -> void:
 	add_child(sb)
 
 
+# Show lock status if requires_key is set and player lacks Sanctum Key
 func get_prompt(player: Node) -> String:
 	if opened:
 		return ""
@@ -59,6 +61,7 @@ func get_prompt(player: Node) -> String:
 	return "[E] Unlock %s" % gate_title if requires_key else "[E] Open %s" % gate_title
 
 
+# Unlock/open gate, disable blocker collider, and animate portcullis + doors
 func interact(player: Node) -> void:
 	if opened:
 		return

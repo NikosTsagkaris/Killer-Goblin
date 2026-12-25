@@ -15,6 +15,31 @@ var _door_l: Node3D = null
 var _door_r: Node3D = null
 var _door_col_l: CSGBox3D = null
 var _door_col_r: CSGBox3D = null
+var _quest_mark: Label3D = null
+var _mark_t: float = 0.0
+
+
+# Bob floating quest mark above NPC head
+func _process(delta: float) -> void:
+	if _quest_mark and _quest_mark.visible:
+		_mark_t += delta
+		_quest_mark.position.y = 2.65 + sin(_mark_t * 3.0) * 0.10
+
+
+# Update overhead quest indicator: "!" pending, "?" active, hidden when done
+func set_quest_mark(state: String) -> void:
+	if not _quest_mark:
+		return
+	if state == "pending":
+		_quest_mark.text = "!"
+		_quest_mark.modulate = Color(1.0, 0.84, 0.14)
+		_quest_mark.visible = true
+	elif state == "active":
+		_quest_mark.text = "?"
+		_quest_mark.modulate = Color(0.75, 0.85, 1.0)
+		_quest_mark.visible = true
+	else:
+		_quest_mark.visible = false
 
 
 func _ready() -> void:
@@ -35,6 +60,7 @@ func _ready() -> void:
 		_build_skull_visual()
 
 
+# Return context-sensitive [E] prompt based on interactable kind and key state
 func get_prompt(player: Node) -> String:
 	if opened and (kind == "chest" or kind == "relic" or kind == "skull" or kind == "keep_door" or kind == "dungeon_door"):
 		return ""
@@ -61,6 +87,7 @@ func get_prompt(player: Node) -> String:
 	return "[E] Interact"
 
 
+# Handle [E] interaction for chests, relics, doors, merchants, and quest NPCs
 func interact(player: Node) -> void:
 	if opened and (kind == "chest" or kind == "relic" or kind == "skull"):
 		return
@@ -201,6 +228,17 @@ func _build_merchant_npc() -> void:
 func _build_friendly_npc() -> void:
 	_spawn_idle_goblin(1.85)
 	_add_nameplate(npc_name, Color(0.45, 0.88, 1.0))
+	_quest_mark = Label3D.new()
+	_quest_mark.text = "!"
+	_quest_mark.font_size = 76
+	_quest_mark.modulate = Color(1.0, 0.84, 0.14)
+	_quest_mark.outline_modulate = Color(0.06, 0.04, 0.02)
+	_quest_mark.outline_size = 10
+	_quest_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_quest_mark.no_depth_test = true
+	_quest_mark.position = Vector3(0, 2.65, 0)
+	_quest_mark.visible = (npc_id != "")
+	add_child(_quest_mark)
 
 
 func _spawn_idle_goblin(sc: float) -> void:

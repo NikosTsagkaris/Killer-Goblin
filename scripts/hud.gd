@@ -42,6 +42,7 @@ var _target_timer: float = 0.0
 var _continue_btn: Button
 var _diff_desc_lbl: Label
 var _selected_diff: String = "normal"
+var _diff_btns: Dictionary = {}
 var _minimap: Control
 var _selected_slot: int = 1
 var _slot_panel: PanelContainer
@@ -439,9 +440,31 @@ func _open_difficulty_screen() -> void:
 	_diff_root.visible = true
 
 
+# Select difficulty preset and visually highlight the active button
 func _select_difficulty(diff: String, desc: String) -> void:
 	_selected_diff = diff
 	_diff_desc_lbl.text = desc
+	_refresh_diff_highlights()
+
+
+func _refresh_diff_highlights() -> void:
+	var hl := StyleBoxFlat.new()
+	hl.bg_color = Color(0.28, 0.20, 0.07, 0.96)
+	hl.border_color = Color(1.0, 0.82, 0.24)
+	hl.set_border_width_all(3)
+	hl.set_corner_radius_all(6)
+	for k: String in _diff_btns.keys():
+		var b := _diff_btns[k] as Button
+		if not is_instance_valid(b):
+			continue
+		if k == _selected_diff:
+			b.add_theme_stylebox_override("normal", hl)
+			b.add_theme_stylebox_override("hover", hl)
+			b.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
+		else:
+			b.remove_theme_stylebox_override("normal")
+			b.remove_theme_stylebox_override("hover")
+			b.remove_theme_color_override("font_color")
 
 
 func _start_loading_screen(is_continue: bool) -> void:
@@ -596,6 +619,35 @@ func _on_prompt_changed(prompt_text: String) -> void:
 
 func _on_player_died() -> void:
 	_death_panel.visible = true
+
+
+# Display temporary loot banner near top of gameplay HUD
+func show_loot_toast(msg: String) -> void:
+	if not _gameplay_root:
+		return
+	var toast := Label.new()
+	toast.text = msg
+	toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	toast.offset_left = -260; toast.offset_right = 260
+	toast.offset_top = 138; toast.offset_bottom = 172
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.add_theme_font_size_override("font_size", 18)
+	toast.add_theme_color_override("font_color", Color(1.0, 0.86, 0.28))
+	_gameplay_root.add_child(toast)
+	var tw := create_tween()
+	tw.tween_interval(1.6)
+	tw.tween_property(toast, "modulate:a", 0.0, 0.7)
+	tw.tween_callback(toast.queue_free)
+
+
+# Teleport player back to Village spawn point and unpause
+func _on_return_to_spawn_pressed() -> void:
+	if _player and is_instance_valid(_player):
+		var sp: Variant = _player.get("_spawn_pos")
+		if sp is Vector3:
+			_player.global_position = (sp as Vector3) + Vector3(0, 0.4, 0)
+			_player.velocity = Vector3.ZERO
+	_toggle_pause()
 
 
 func _toggle_pause() -> void:
@@ -834,8 +886,10 @@ func _build_difficulty_screen() -> void:
 	b_norm.pressed.connect(_select_difficulty.bind("normal", "Balanced dark-fantasy combat. Watch for enemy telegraphs."))
 	var b_hard := Button.new(); b_hard.text = "APOCALYPSE (Hard) — Brutal & +50% Gold"
 	b_hard.pressed.connect(_select_difficulty.bind("hard", "Ruthless Knights (+45% HP, +50% Damage), +50% Gold rewards."))
+	_diff_btns = {"easy": b_easy, "normal": b_norm, "hard": b_hard}
 
 	box.add_child(b_easy); box.add_child(b_norm); box.add_child(b_hard)
+	_refresh_diff_highlights()
 
 	_diff_desc_lbl = Label.new()
 	_diff_desc_lbl.text = "Balanced dark-fantasy combat. Watch for enemy telegraphs."
@@ -958,9 +1012,16 @@ func _build_modals() -> void:
 
 	_pause_panel = _make_modal_panel("PAUSED")
 	_pause_panel.theme = _ui_theme
-	_pause_panel.offset_top = -205; _pause_panel.offset_bottom = 205
+	_pause_panel.offset_top = -235; _pause_panel.offset_bottom = 235
+	var p_sb := StyleBoxFlat.new()
+	p_sb.bg_color = Color(0.06, 0.05, 0.07, 0.94)
+	p_sb.border_color = Color(0.76, 0.58, 0.24)
+	p_sb.set_border_width_all(2)
+	p_sb.set_corner_radius_all(8)
+	_pause_panel.add_theme_stylebox_override("panel", p_sb)
 	var p_box := _pause_panel.get_node("Margin/VBox") as VBoxContainer
 	var res_btn := Button.new(); res_btn.text = "Resume"; res_btn.pressed.connect(_on_resume_pressed)
+	var ret_btn := Button.new(); ret_btn.text = "Return to Spawn"; ret_btn.pressed.connect(_on_return_to_spawn_pressed)
 	var save_btn := Button.new(); save_btn.text = "Save Game"; save_btn.pressed.connect(func() -> void:
 		if _controller and _controller.has_method("save_game"):
 			_controller.save_game()
@@ -978,7 +1039,7 @@ func _build_modals() -> void:
 			_controller.save_game()
 		get_tree().quit()
 	)
-	p_box.add_child(res_btn); p_box.add_child(save_btn); p_box.add_child(_mute_btn); p_box.add_child(pset_btn); p_box.add_child(rst_btn); p_box.add_child(quit_btn)
+	p_box.add_child(res_btn); p_box.add_child(ret_btn); p_box.add_child(save_btn); p_box.add_child(_mute_btn); p_box.add_child(pset_btn); p_box.add_child(rst_btn); p_box.add_child(quit_btn)
 	add_child(_pause_panel)
 
 	_build_slot_picker_panel()

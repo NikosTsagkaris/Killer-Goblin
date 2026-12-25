@@ -414,6 +414,15 @@ func _build_terrain() -> void:
 	var sb := StaticBody3D.new(); sb.name = "TerrainCollision"
 	var cs := CollisionShape3D.new(); cs.shape = arr_mesh.create_trimesh_shape()
 	sb.add_child(cs); _generated_root.add_child(sb)
+	# World Border invisible perimeter walls (+-208m)
+	var border_lim := map_size * 0.47
+	for b_cfg: Array in [
+		[Vector3(map_size, 40.0, 4.0), Vector3(0.0, 15.0, -border_lim)],
+		[Vector3(map_size, 40.0, 4.0), Vector3(0.0, 15.0, border_lim)],
+		[Vector3(4.0, 40.0, map_size), Vector3(-border_lim, 15.0, 0.0)],
+		[Vector3(4.0, 40.0, map_size), Vector3(border_lim, 15.0, 0.0)],
+	]:
+		_factory._add_box_col(_generated_root, b_cfg[0], b_cfg[1])
 
 
 func _add_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:

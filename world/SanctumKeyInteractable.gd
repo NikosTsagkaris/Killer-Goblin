@@ -15,6 +15,7 @@ func _ready() -> void:
 	_build_visual()
 
 
+# Build stone pedestal, glowing golden key mesh, and beacon light
 func _build_visual() -> void:
 	var ped_mesh := CylinderMesh.new()
 	ped_mesh.top_radius = 0.45
@@ -75,6 +76,7 @@ func _build_visual() -> void:
 	add_child(light)
 
 
+# Rotate and bob the key above its pedestal while uncollected
 func _process(delta: float) -> void:
 	if _collected or not is_instance_valid(_key_visual):
 		return
@@ -87,6 +89,7 @@ func get_prompt(_player: Node) -> String:
 	return "" if _collected else "[E] Take Sanctum Key"
 
 
+# Grant Sanctum Key metadata to player, notify HUD, and mark as collected
 func interact(player: Node) -> void:
 	if _collected:
 		return

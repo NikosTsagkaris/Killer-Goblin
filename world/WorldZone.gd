@@ -35,6 +35,7 @@ func _init(p_name: String = "WorldZone", p_center: Vector3 = Vector3.ZERO, p_str
 	add_child(detail_root)
 
 
+# Cache lights/particles and apply detail visibility culling distances
 func finalize_zone() -> void:
 	_lights.clear()
 	_particles.clear()
@@ -62,6 +63,7 @@ func _collect_fx_and_optimize(node: Node, is_detail: bool) -> void:
 		_collect_fx_and_optimize(c, is_detail)
 
 
+# Stream zone in when near, toggle structure/detail LODs, and unload far zones to save RAM
 func update_lod(focus_pos: Vector3, allow_load: bool = true) -> bool:
 	var dx := focus_pos.x - zone_center.x
 	var dz := focus_pos.z - zone_center.z
@@ -109,6 +111,7 @@ func mark_deferred_scene(p_scene_path: String) -> void:
 	_load_state = 1
 
 
+# Free loaded structure/detail children when player leaves unload_r to reclaim RAM
 func _unload_zone() -> void:
 	_lights.clear()
 	_particles.clear()

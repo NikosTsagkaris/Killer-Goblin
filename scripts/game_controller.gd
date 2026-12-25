@@ -25,6 +25,7 @@ var _camp_spawns: Array[Vector3] = []
 var _guards_killed: int = 0
 var _boss_killed: bool = false
 var _cheat_ngt_held: bool = false
+var _quest_npcs: Dictionary = {}
 var _play_time: float = 0.0
 
 var _quest_relics_accepted: bool = false
@@ -80,6 +81,7 @@ func _ready() -> void:
 	_update_quest_text()
 
 
+# Track play time, river ambient volume, and N+G+T cheat key combo
 func _process(delta: float) -> void:
 	if player.gameplay_active and not _boss_killed:
 		_play_time += delta
@@ -95,6 +97,7 @@ func _process(delta: float) -> void:
 		_cheat_ngt_held = false
 
 
+# Remove all non-boss mobs from the scene when N+G+T is pressed simultaneously
 func _cheat_clear_all_mobs() -> void:
 	var removed := 0
 	for e: Node in get_tree().get_nodes_in_group("enemies"):
@@ -456,6 +459,7 @@ func _apply_settings(music_vol: float, sfx_vol: float, sens: float, fullscreen: 
 			vp.msaa_3d = Viewport.MSAA_2X
 
 
+# Spawn all camp raiders, road/castle guards, and the Final Boss
 func _spawn_enemies() -> void:
 	# Spawn varied raiders at Camp markers
 	var camp_styles := ["knight", "wizard", "berserker", "necromancer", "juggernaut"]
@@ -603,6 +607,9 @@ func _spawn_npc(k: String, id: String, n_name: String, x: float, z: float, cb: C
 	n.position = Vector3(x, world_gen.get_height_at(x, z) + 0.05 if world_gen else 0.05, z)
 	n.interacted.connect(cb)
 	add_child(n)
+	if id != "":
+		_quest_npcs[id] = n
+		_refresh_npc_quest_marks()
 
 
 func _on_enemy_died(enemy: Node3D, _is_boss: bool, is_final: bool, _drop_pos: Vector3) -> void:
@@ -688,6 +695,7 @@ func _setup_ambient_audio() -> void:
 		add_child(_ambient_river)
 
 
+# Handle dialogue and quest progression when talking to Village NPCs
 func _on_npc_interacted(obj: InteractableObject, _p: Node) -> void:
 	if not hud or not hud.has_method("show_dialogue"):
 		return
@@ -733,3 +741,18 @@ func _update_quest_text() -> void:
 	if _quest_plunder_accepted:
 		text += "\nSIDE: Plunder Chests (%d/4)%s" % [mini(_chests_opened, 4), " [DONE]" if _quest_plunder_done else ""]
 	hud.set_quest_text(text)
+	_refresh_npc_quest_marks()
+
+
+# Refresh overhead "!" / "?" quest markers on all registered Village NPCs
+func _refresh_npc_quest_marks() -> void:
+	var states := {
+		"alchemist": "none" if _quest_relics_done else ("active" if _quest_relics_accepted else "pending"),
+		"captain": "none" if _quest_ramparts_done else ("active" if _quest_ramparts_accepted else "pending"),
+		"scout": "none" if _quest_plunder_done else ("active" if _quest_plunder_accepted else "pending"),
+	}
+	for id: String in states.keys():
+		if _quest_npcs.has(id) and is_instance_valid(_quest_npcs[id]):
+			var npc: Node = _quest_npcs[id]
+			if npc.has_method("set_quest_mark"):
+				npc.set_quest_mark(states[id])

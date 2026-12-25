@@ -359,6 +359,7 @@ func _apply_dark_tint(node: Node, tint: Color) -> void:
 		_apply_dark_tint(c, tint)
 
 
+# Main AI loop: handles cinematic freeze, boss 2nd-floor wait, distance LOD, and combat states
 func _physics_process(delta: float) -> void:
 	if _state == State.DEAD:
 		return
@@ -527,6 +528,7 @@ func _execute_attack() -> void:
 				_player.take_damage(attack_damage, global_position)
 
 
+# Play 3.2s camera pan & roar intro when player reaches the Boss Sanctum 2nd floor
 func _start_boss_cinematic() -> void:
 	_boss_intro_done = true
 	_state = State.CINEMATIC
@@ -635,6 +637,7 @@ func _animate_visual() -> void:
 		_play_anim("idle", 0.18)
 
 
+# Apply damage, spawn floating numbers/sparks, and apply knockback (ignored during cinematic)
 func take_damage(amount: float, from_pos: Vector3, is_crit: bool = false) -> void:
 	if _state == State.DEAD or _state == State.CINEMATIC or (is_final_boss and _boss_waiting_for_climb):
 		return

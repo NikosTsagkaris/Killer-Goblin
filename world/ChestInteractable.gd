@@ -17,6 +17,7 @@ func _ready() -> void:
 	_build_visual()
 
 
+# Spawn 3D chest mesh (F16 iron-bound -> Dungeon gold -> procedural fallback) and collision
 func _build_visual() -> void:
 	var f16_body := "res://assets/models/f16/glb/SM_F16_Chest_Iron_Bound_Body.glb"
 	var f16_lid := "res://assets/models/f16/glb/SM_F16_Chest_Iron_Bound_Lid.glb"
@@ -78,10 +79,12 @@ func _build_visual() -> void:
 	add_child(lock)
 
 
+# Return [E] prompt while closed; hide once looted
 func get_prompt(_player: Node) -> String:
 	return "" if opened else "[E] Open Treasure Chest"
 
 
+# Open lid, award gold/HP/XP, spawn 3D drop popup and HUD toast
 func interact(player: Node) -> void:
 	if opened:
 		return
@@ -93,7 +96,30 @@ func interact(player: Node) -> void:
 		player.add_reward(gold_reward, heal_reward, false)
 	if player and player.has_method("add_xp"):
 		player.add_xp(15)
+	_spawn_drop_label()
+	if player and player.get_parent():
+		var hud := player.get_parent().get_node_or_null("HUD")
+		if hud and hud.has_method("show_loot_toast"):
+			hud.show_loot_toast("Chest Loot: +%d Gold, +%d HP, +15 XP" % [gold_reward, int(heal_reward)])
 	emit_signal("chest_opened", gold_reward)
+
+
+# Rising 3D label above the chest showing exact loot dropped
+func _spawn_drop_label() -> void:
+	var lbl := Label3D.new()
+	lbl.text = "+%d Gold\n+%d HP  +15 XP" % [gold_reward, int(heal_reward)]
+	lbl.font_size = 38
+	lbl.modulate = Color(1.0, 0.86, 0.24)
+	lbl.outline_modulate = Color(0.05, 0.04, 0.02)
+	lbl.outline_size = 8
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.position = Vector3(0, 1.05, 0)
+	add_child(lbl)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(lbl, "position:y", 2.45, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 1.6).set_delay(0.35)
+	tw.chain().tween_callback(lbl.queue_free)
 
 
 func _spawn_golden_burst() -> void:
