@@ -72,6 +72,7 @@ navigation_mesh = SubResource("NavigationMesh_world")
 [node name="WorldGenerator" type="Node3D" parent="NavigationRegion3D"]
 script = ExtResource("1_world_gen")
 map_size = 240.0
+tree_count = 320
 spawn_ai_on_ready = false
 factory_path = NodePath("ProceduralBuildingFactory")
 

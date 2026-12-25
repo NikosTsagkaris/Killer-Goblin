@@ -4,6 +4,7 @@ class_name CastleGateInteractable
 ## Interactive F16 Castle / Dungeon Gate that starts closed and opens smoothly with [E].
 
 @export var gate_title: String = "Castle Gate"
+@export var requires_key: bool = false
 
 var opened: bool = false
 var _portcullis: Node3D
@@ -50,12 +51,21 @@ func _build_gate() -> void:
 	add_child(sb)
 
 
-func get_prompt(_player: Node) -> String:
-	return "" if opened else "[E] Open %s" % gate_title
+func get_prompt(player: Node) -> String:
+	if opened:
+		return ""
+	if requires_key and player and not bool(player.get_meta("has_sanctum_key", false)):
+		return "[LOCKED] %s — Requires Sanctum Key" % gate_title
+	return "[E] Unlock %s" % gate_title if requires_key else "[E] Open %s" % gate_title
 
 
 func interact(player: Node) -> void:
 	if opened:
+		return
+	if requires_key and player and not bool(player.get_meta("has_sanctum_key", false)):
+		var hud := player.get_parent().get_node_or_null("HUD") if player.get_parent() else null
+		if hud and hud.has_method("show_dialogue"):
+			hud.show_dialogue(gate_title, "Locked! Find the Sanctum Key hidden deep inside the Castle Mazes.")
 		return
 	opened = true
 	if _blocker_col:

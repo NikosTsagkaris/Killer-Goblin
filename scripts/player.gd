@@ -4,6 +4,8 @@ extends CharacterBody3D
 ## with procedural walk/run animation, 3D weapon, Dodge Roll, MMO skills, and upgrades.
 
 signal stats_changed(hp: float, max_hp: float, stamina: float, max_stamina: float, gold: int, has_key: bool)
+signal xp_changed(xp: int, xp_needed: int, level: int)
+signal level_up(new_level: int)
 signal cooldowns_updated(cd1: float, max1: float, cd2: float, max2: float, cd3: float, max3: float, cd4: float, max4: float, cd5: float, max5: float)
 signal combo_changed(combo_count: int)
 signal interact_prompt_changed(prompt_text: String)
@@ -59,6 +61,13 @@ signal player_died
 var hp: float = 100.0
 var stamina: float = 100.0
 var gold: int = 0
+var level: int = 1
+var xp: int = 0
+const MAX_LEVEL := 10
+var shop_dmg_lv: int = 0
+var shop_armor_lv: int = 0
+var shop_stamina_lv: int = 0
+const MAX_SHOP_LV := 5
 var has_keep_key: bool = false
 var has_throne_key: bool = false
 var bonus_damage: float = 0.0
@@ -627,9 +636,11 @@ func _try_basic_cast() -> void:
 		_combo += 1
 		_combo_timer = 4.0
 		emit_signal("combo_changed", _combo)
-		_cam_shake = 0.55 if is_finisher else 0.25
+		_cam_shake = 0.65 if is_finisher else 0.30
+		if is_finisher:
+			_trigger_hitstop(0.055)
 		if sfx:
-			sfx.play("hit", 0.12, -2.5)
+			sfx.play("crit" if is_finisher else "hit", 0.12, -2.0 if is_finisher else -2.5)
 
 
 func _try_dodge() -> void:
@@ -697,9 +708,10 @@ func _try_skill_cleave() -> void:
 		_combo += 1
 		_combo_timer = 4.0
 		emit_signal("combo_changed", _combo)
-		_cam_shake = 0.7
+		_cam_shake = 0.75
+		_trigger_hitstop(0.05)
 		if sfx:
-			sfx.play("hit", 0.12, -2.0)
+			sfx.play("crit", 0.12, -2.0)
 
 
 func _try_skill_whirlwind() -> void:
@@ -727,9 +739,10 @@ func _try_skill_whirlwind() -> void:
 		_combo += 1
 		_combo_timer = 4.0
 		emit_signal("combo_changed", _combo)
-		_cam_shake = 1.0
+		_cam_shake = 1.05
+		_trigger_hitstop(0.06)
 		if sfx:
-			sfx.play("hit", 0.1, -1.0)
+			sfx.play("crit", 0.1, -1.0)
 
 
 func _try_skill_heal() -> void:
@@ -783,6 +796,18 @@ func _scan_interactables() -> void:
 func _try_interact() -> void:
 	if is_instance_valid(_nearest_interactable) and _nearest_interactable.has_method("interact"):
 		_nearest_interactable.interact(self)
+
+
+func add_camera_shake(amount: float) -> void:
+	_cam_shake = maxf(_cam_shake, amount)
+
+
+func _trigger_hitstop(duration: float = 0.045) -> void:
+	Engine.time_scale = 0.08
+	var t := get_tree().create_timer(duration, true, false, true)
+	t.timeout.connect(func() -> void:
+		Engine.time_scale = 1.0
+	)
 
 
 func take_damage(amount: float, from_pos: Vector3) -> void:
@@ -851,19 +876,28 @@ func add_reward(gold_amt: int, heal_amt: float = 0.0, give_key: bool = false) ->
 func buy_upgrade(cost: int, kind: String) -> bool:
 	if gold < cost:
 		return false
-	gold -= cost
 	match kind:
 		"damage":
+			if shop_dmg_lv >= MAX_SHOP_LV:
+				return false
+			shop_dmg_lv += 1
 			bonus_damage += 8.0
 		"armor":
+			if shop_armor_lv >= MAX_SHOP_LV:
+				return false
+			shop_armor_lv += 1
 			max_hp += 30.0
 			hp = max_hp
 		"stamina":
+			if shop_stamina_lv >= MAX_SHOP_LV:
+				return false
+			shop_stamina_lv += 1
 			max_stamina += 30.0
 			stamina_regen += 6.0
 			stamina = max_stamina
-		"potion":
-			hp = minf(max_hp, hp + 50.0)
+		_:
+			return false
+	gold -= cost
 	if sfx:
 		sfx.play("pickup", 0.05, -2.0)
 	_emit_stats()
@@ -881,5 +915,35 @@ func respawn() -> void:
 	_emit_stats()
 
 
+func get_xp_for_next_level() -> int:
+	if level >= MAX_LEVEL:
+		return 0
+	return 120 + (level - 1) * 80 + (level - 1) * (level - 1) * 15
+
+
+func add_xp(amount: int) -> void:
+	if amount <= 0 or level >= MAX_LEVEL:
+		emit_signal("xp_changed", 0, 0, level)
+		return
+	xp += amount
+	var leveled := false
+	while level < MAX_LEVEL and xp >= get_xp_for_next_level():
+		xp -= get_xp_for_next_level()
+		level += 1
+		max_hp += 10.0
+		hp = max_hp
+		max_stamina += 6.0
+		stamina = max_stamina
+		bonus_damage += 2.5
+		leveled = true
+		emit_signal("level_up", level)
+	if level >= MAX_LEVEL:
+		xp = 0
+	if leveled and sfx:
+		sfx.play("heal", 0.05, -1.5)
+	_emit_stats()
+
+
 func _emit_stats() -> void:
 	emit_signal("stats_changed", hp, max_hp, stamina, max_stamina, gold, has_keep_key)
+	emit_signal("xp_changed", xp, get_xp_for_next_level(), level)

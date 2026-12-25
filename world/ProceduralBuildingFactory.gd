@@ -145,10 +145,6 @@ func create_village_house(pos: Vector3, rot_y: float) -> Node3D:
 	l.light_color = Color(1.0, 0.66, 0.28); l.light_energy = 1.6; l.omni_range = 8.5
 	l.position = Vector3(0.9, 2.7, 2.8)
 	root.add_child(l)
-	var occ := OccluderInstance3D.new()
-	var box_occ := BoxOccluder3D.new(); box_occ.size = Vector3(5.6, 2.8, 4.6)
-	occ.occluder = box_occ; occ.position = Vector3(0, 2.1, 0)
-	root.add_child(occ)
 	return root
 
 
@@ -252,7 +248,7 @@ func create_wall_segment(pos: Vector3, size: Vector3, along_x: bool, walkable_to
 			var seg_path := f16_10 if use_10 else f16_5
 			var seg := (load(seg_path) as PackedScene).instantiate() as Node3D
 			seg.position = Vector3(cursor, 0.0, 1.2)
-			seg.scale = Vector3(minf(rem / seg_len, 1.0) if not use_10 and rem < 5.0 else 1.0, h_scale, 1.0)
+			seg.scale = Vector3(minf(rem / seg_len, 1.0), h_scale, 1.0)
 			root_w.add_child(seg)
 			if use_10:
 				_spawn_f16(root_w, "SM_F16_Wall_Buttress_Flat.glb", Vector3(cursor + 5.0, 0.0, 1.3), Vector3.ONE * 1.4, 0.0)
@@ -262,15 +258,11 @@ func create_wall_segment(pos: Vector3, size: Vector3, along_x: bool, walkable_to
 			cursor += seg_len
 		if walkable_top:
 			var deck_h := 6.37 * h_scale
-			_add_box_col(root_w, Vector3(w_len, deck_h, 2.55), Vector3(0, deck_h * 0.5, 0.0))
+			_add_box_col(root_w, Vector3(w_len, deck_h, 3.2), Vector3(0, deck_h * 0.5, 0.0))
 			if parapet_side != 0:
-				_add_box_col(root_w, Vector3(w_len, 2.0, 0.45), Vector3(0, deck_h + 1.0, float(parapet_side) * 1.05))
+				_add_box_col(root_w, Vector3(w_len, 2.4, 0.75), Vector3(0, deck_h + 1.2, float(parapet_side) * 1.05))
 		else:
-			_add_box_col(root_w, Vector3(w_len, size.y, 2.8), Vector3(0, size.y * 0.5, 0.0))
-		var occ_w := OccluderInstance3D.new()
-		var box_occ_w := BoxOccluder3D.new(); box_occ_w.size = Vector3(w_len, size.y * 0.85, 1.6)
-		occ_w.occluder = box_occ_w; occ_w.position = Vector3(0, size.y * 0.45, 0.0)
-		root_w.add_child(occ_w)
+			_add_box_col(root_w, Vector3(w_len, size.y + 1.0, 3.2), Vector3(0, (size.y + 1.0) * 0.5, 0.0))
 		return root_w
 
 	var root := Node3D.new()
@@ -386,7 +378,7 @@ func create_brazier(pos: Vector3, with_particles: bool = false) -> Node3D:
 	return root
 
 
-func create_f16_gatehouse(pos: Vector3, gate_title: String = "Castle Gate") -> Node3D:
+func create_f16_gatehouse(pos: Vector3, gate_title: String = "Castle Gate", requires_key: bool = false) -> Node3D:
 	ensure_materials()
 	var root := Node3D.new()
 	root.position = pos
@@ -404,6 +396,7 @@ func create_f16_gatehouse(pos: Vector3, gate_title: String = "Castle Gate") -> N
 	# Interactive [E] Gate inside the front archway
 	var gate := CastleGateInteractable.new()
 	gate.gate_title = gate_title
+	gate.requires_key = requires_key
 	gate.position = Vector3(0, 0.0, 3.2)
 	root.add_child(gate)
 	# Flanking gatehouse side collisions + round drum towers leaving 3.2m central archway open

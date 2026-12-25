@@ -7,6 +7,8 @@ extends CanvasLayer
 ## - Tabbed Options Menu (Display / Audio / Controls)
 ## - Full MMO Gameplay HUD, Target Frame, Skill Bar, Shop, Pause, Victory
 
+const MINIMAP_SCRIPT := preload("res://scripts/minimap_hud.gd")
+
 var _controller: Node
 var _player: CharacterBody3D
 var _music: AudioStreamPlayer
@@ -23,6 +25,8 @@ var _hp_bar: ProgressBar
 var _hp_label: Label
 var _stm_bar: ProgressBar
 var _stm_label: Label
+var _xp_bar: ProgressBar
+var _xp_label: Label
 var _loot_label: Label
 var _quest_label: Label
 var _prompt_label: Label
@@ -38,6 +42,13 @@ var _target_timer: float = 0.0
 var _continue_btn: Button
 var _diff_desc_lbl: Label
 var _selected_diff: String = "normal"
+var _minimap: Control
+var _selected_slot: int = 1
+var _slot_panel: PanelContainer
+var _slot_title_lbl: Label
+var _slot_buttons: Array[Button] = []
+var _slot_del_buttons: Array[Button] = []
+var _slot_mode: String = "load" # "load", "new", "save", "save_menu", "save_quit"
 var _loading_is_continue: bool = false
 var _loading_ready: bool = false
 
@@ -45,6 +56,11 @@ var _pause_panel: PanelContainer
 var _death_panel: PanelContainer
 var _victory_panel: PanelContainer
 var _shop_panel: PanelContainer
+var _shop_btn_dmg: Button
+var _shop_btn_armor: Button
+var _shop_btn_stamina: Button
+var _stats_panel: PanelContainer
+var _stats_body_lbl: Label
 var _dialogue_panel: PanelContainer
 var _dialogue_speaker_lbl: Label
 var _dialogue_body_lbl: Label
@@ -161,6 +177,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventKey:
 		var ke := event as InputEventKey
+		if ke.pressed and not ke.echo and ke.physical_keycode == KEY_C and _gameplay_root and _gameplay_root.visible:
+			if not _shop_panel.visible and not _dialogue_panel.visible and not _pause_panel.visible and not _death_panel.visible and not _victory_panel.visible:
+				_toggle_stats_panel()
+			return
+		if ke.pressed and not ke.echo and ke.physical_keycode == KEY_M and _gameplay_root and _gameplay_root.visible:
+			if _minimap:
+				_minimap.toggle_full_map()
+			return
 		if ke.pressed and not ke.echo and ke.physical_keycode == KEY_ESCAPE:
 			if _home_root.visible:
 				return
@@ -173,6 +197,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			if _shop_panel.visible:
 				_close_shop()
+				return
+			if _stats_panel and _stats_panel.visible:
+				_toggle_stats_panel()
+				return
+			if _minimap and bool(_minimap.get("_full_map_open")):
+				_minimap.toggle_full_map()
 				return
 			if _dialogue_panel.visible:
 				_close_dialogue()
@@ -187,6 +217,8 @@ func bind_game(controller: Node, player: CharacterBody3D, music: AudioStreamPlay
 	_player = player
 	_music = music
 	_player.stats_changed.connect(_on_stats_changed)
+	_player.xp_changed.connect(_on_xp_changed)
+	_player.level_up.connect(_on_level_up)
 	_player.cooldowns_updated.connect(_on_cooldowns_updated)
 	_player.combo_changed.connect(_on_combo_changed)
 	_player.interact_prompt_changed.connect(_on_prompt_changed)
@@ -196,6 +228,8 @@ func bind_game(controller: Node, player: CharacterBody3D, music: AudioStreamPlay
 
 	if _controller.has_method("has_save_file"):
 		_continue_btn.visible = _controller.has_save_file()
+	if _minimap:
+		_minimap.bind_player(_player)
 
 
 func set_quest_text(txt: String) -> void:
@@ -209,6 +243,84 @@ func show_victory(total_gold: int, play_time: float, kills: int) -> void:
 	_victory_label.text = "DREAD LORD MALAKOR SLAIN!\nTime: %02d:%02d  |  Guards Slain: %d\nTotal Gold Plundered: %d" % [mins, secs, kills, total_gold]
 	_victory_panel.visible = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+
+var _opening_cine_root: Control = null
+var _opening_cine_tw: Tween = null
+
+
+func show_opening_cinematic(on_skip: Callable) -> void:
+	if _gameplay_root:
+		_gameplay_root.visible = false
+	if is_instance_valid(_opening_cine_root):
+		_opening_cine_root.queue_free()
+
+	var cine := Control.new()
+	cine.name = "OpeningCinematicOverlay"
+	cine.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cine.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(cine)
+	_opening_cine_root = cine
+
+	var top_bar := ColorRect.new()
+	top_bar.color = Color(0.02, 0.01, 0.03, 0.96)
+	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.custom_minimum_size = Vector2(0, 86)
+	cine.add_child(top_bar)
+
+	var bot_bar := ColorRect.new()
+	bot_bar.color = Color(0.02, 0.01, 0.03, 0.96)
+	bot_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bot_bar.offset_top = -126
+	cine.add_child(bot_bar)
+
+	var sub_lbl := Label.new()
+	sub_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	sub_lbl.offset_top = -114; sub_lbl.offset_bottom = -16
+	sub_lbl.offset_left = 80; sub_lbl.offset_right = -80
+	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_lbl.add_theme_font_size_override("font_size", 24)
+	sub_lbl.add_theme_color_override("font_color", Color(0.96, 0.86, 0.62))
+	cine.add_child(sub_lbl)
+
+	var skip_btn := Button.new()
+	skip_btn.text = "Skip [Space / Click]"
+	skip_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	skip_btn.offset_left = -210; skip_btn.offset_top = 22
+	skip_btn.offset_right = -24; skip_btn.offset_bottom = 62
+	skip_btn.theme = _ui_theme
+	skip_btn.pressed.connect(on_skip)
+	cine.add_child(skip_btn)
+
+	var lines := [
+		"Betrayed by the other goblins and cast out into the ash...",
+		"Our hero was never like the rest — he refused to live in the shadows.",
+		"Now he marches against the self-proclaimed 'righteous' Knights and Wizards...",
+		"...to conquer the High Citadel and become the FIRST GOBLIN KING of the realm!"
+	]
+	sub_lbl.text = lines[0]
+	sub_lbl.modulate.a = 0.0
+
+	var tw := create_tween()
+	_opening_cine_tw = tw
+	for i: int in range(lines.size()):
+		var txt: String = lines[i]
+		tw.tween_callback(func() -> void: sub_lbl.text = txt)
+		tw.tween_property(sub_lbl, "modulate:a", 1.0, 0.45)
+		tw.tween_interval(2.2)
+		tw.tween_property(sub_lbl, "modulate:a", 0.0, 0.4)
+
+
+func hide_opening_cinematic() -> void:
+	if _opening_cine_tw and _opening_cine_tw.is_running():
+		_opening_cine_tw.kill()
+	if is_instance_valid(_opening_cine_root):
+		_opening_cine_root.queue_free()
+		_opening_cine_root = null
+	if _gameplay_root:
+		_gameplay_root.visible = true
 
 
 func show_boss_intro(title_txt: String, subtitle_txt: String, duration: float = 3.2) -> void:
@@ -270,6 +382,7 @@ func open_shop() -> void:
 		return
 	get_tree().paused = true
 	_shop_gold_lbl.text = "Your Gold: %d" % _player.gold
+	_refresh_shop_buttons()
 	_shop_panel.visible = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
@@ -299,8 +412,26 @@ func _close_dialogue() -> void:
 func _buy(cost: int, kind: String) -> void:
 	if _player and _player.buy_upgrade(cost, kind):
 		_shop_gold_lbl.text = "Your Gold: %d" % _player.gold
+		_refresh_shop_buttons()
 		if _controller and _controller.has_method("save_game"):
 			_controller.save_game()
+
+
+func _refresh_shop_buttons() -> void:
+	if not _player:
+		return
+	var dlv := int(_player.get("shop_dmg_lv"))
+	var alv := int(_player.get("shop_armor_lv"))
+	var slv := int(_player.get("shop_stamina_lv"))
+	if _shop_btn_dmg:
+		_shop_btn_dmg.disabled = dlv >= 5
+		_shop_btn_dmg.text = "Sharpen Blade [MAX Lv.5]" if dlv >= 5 else "Sharpen Blade (+8 Dmg) [Lv.%d/5] - 40G" % dlv
+	if _shop_btn_armor:
+		_shop_btn_armor.disabled = alv >= 5
+		_shop_btn_armor.text = "Iron Armor [MAX Lv.5]" if alv >= 5 else "Iron Armor (+30 HP) [Lv.%d/5] - 50G" % alv
+	if _shop_btn_stamina:
+		_shop_btn_stamina.disabled = slv >= 5
+		_shop_btn_stamina.text = "Quick Stamina [MAX Lv.5]" if slv >= 5 else "Quick Stamina (+30 Stam) [Lv.%d/5] - 35G" % slv
 
 
 func _open_difficulty_screen() -> void:
@@ -343,10 +474,12 @@ func _finish_loading_screen() -> void:
 	_gameplay_root.visible = true
 	if _loading_is_continue:
 		if _controller and _controller.has_method("continue_saved_game"):
-			_controller.continue_saved_game(_selected_diff)
+			_controller.continue_saved_game(_selected_diff, _selected_slot)
 	else:
 		if _controller and _controller.has_method("start_new_game"):
-			_controller.start_new_game(_selected_diff)
+			_controller.start_new_game(_selected_diff, _selected_slot)
+		if _controller and _controller.has_method("play_opening_cinematic"):
+			_controller.play_opening_cinematic()
 
 
 func _open_options(from_where: String) -> void:
@@ -415,6 +548,35 @@ func _on_stats_changed(hp: float, max_hp: float, stm: float, max_stm: float, gol
 
 	var key_str := "YES" if has_key else "No"
 	_loot_label.text = "Gold: %d   |   Keep Key: %s" % [gold, key_str]
+
+
+func _on_xp_changed(cur_xp: int, xp_needed: int, lvl: int) -> void:
+	if not _xp_bar or not _xp_label:
+		return
+	if lvl >= 10 or xp_needed <= 0:
+		_xp_bar.max_value = 100
+		_xp_bar.value = 100
+		_xp_label.text = "LEVEL 10 (MAX)"
+	else:
+		_xp_bar.max_value = xp_needed
+		_xp_bar.value = cur_xp
+		_xp_label.text = "Lv. %d   —   XP: %d / %d" % [lvl, cur_xp, xp_needed]
+
+
+func _on_level_up(new_lvl: int) -> void:
+	var banner := Label.new()
+	banner.text = "LEVEL UP!  Level %d  (+10 HP, +6 Stamina, +2.5 Dmg)" % new_lvl
+	banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner.offset_left = -280; banner.offset_right = 280
+	banner.offset_top = 88; banner.offset_bottom = 132
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_theme_font_size_override("font_size", 24)
+	banner.add_theme_color_override("font_color", Color(0.98, 0.82, 0.24))
+	_gameplay_root.add_child(banner)
+	var tw := create_tween()
+	tw.tween_interval(1.8)
+	tw.tween_property(banner, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(banner.queue_free)
 
 
 func _on_cooldowns_updated(cd1: float, _m1: float, cd2: float, _m2: float, cd3: float, _m3: float, cd4: float, _m4: float, cd5: float, _m5: float) -> void:
@@ -527,9 +689,21 @@ func _build_gameplay_hud() -> void:
 	_gameplay_root.add_child(quest_panel)
 	_quest_label = Label.new(); _quest_label.text = "QUEST: Siege of the Keep"; quest_panel.add_child(_pad(_quest_label, 10))
 
+	_minimap = MINIMAP_SCRIPT.new()
+	_minimap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gameplay_root.add_child(_minimap)
+
 	var bc := HBoxContainer.new(); bc.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	bc.offset_left = -310; bc.offset_top = -84; bc.offset_right = 310; bc.offset_bottom = -16
 	bc.add_theme_constant_override("separation", 10); _gameplay_root.add_child(bc)
+
+	_xp_bar = _make_bar(Color(0.46, 0.20, 0.72), 620)
+	_xp_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_xp_bar.offset_left = -310; _xp_bar.offset_top = -108; _xp_bar.offset_right = 310; _xp_bar.offset_bottom = -90
+	_xp_label = Label.new(); _xp_label.text = "Lv. 1   —   XP: 0 / 120"
+	_xp_bar.add_child(_center_label(_xp_label))
+	_gameplay_root.add_child(_xp_bar)
 
 	for title: String in ["[1 / F]\nCleave", "[2]\nWhirlwind", "[3]\nHeal", "[4]\nDagger", "[Q / Ctrl]\nDodge"]:
 		var slot := PanelContainer.new(); slot.custom_minimum_size = Vector2(114, 64)
@@ -597,13 +771,13 @@ func _build_zomboid_home_screen() -> void:
 
 	var spacer := Control.new(); spacer.custom_minimum_size = Vector2(0, 26); vbox.add_child(spacer)
 
-	var b_solo := _make_zomboid_menu_btn("SOLO")
+	var b_solo := _make_zomboid_menu_btn("NEW")
 	b_solo.pressed.connect(_open_difficulty_screen)
 	vbox.add_child(b_solo)
 
 	_continue_btn = _make_zomboid_menu_btn("CONTINUE")
 	_continue_btn.visible = false
-	_continue_btn.pressed.connect(_start_loading_screen.bind(true))
+	_continue_btn.pressed.connect(_open_slot_picker.bind("load"))
 	vbox.add_child(_continue_btn)
 
 	var b_opt := _make_zomboid_menu_btn("OPTIONS")
@@ -674,7 +848,7 @@ func _build_difficulty_screen() -> void:
 	var b_back := Button.new(); b_back.text = "BACK"; b_back.custom_minimum_size = Vector2(140, 42)
 	b_back.pressed.connect(func(): _diff_root.visible = false; _home_root.visible = true)
 	var b_go := Button.new(); b_go.text = "BEGIN SIEGE"; b_go.custom_minimum_size = Vector2(180, 42)
-	b_go.pressed.connect(_start_loading_screen.bind(false))
+	b_go.pressed.connect(_open_slot_picker.bind("new"))
 	row.add_child(b_back); row.add_child(b_go)
 	box.add_child(row)
 
@@ -775,24 +949,40 @@ func _build_modals() -> void:
 	_shop_panel.offset_left = -210; _shop_panel.offset_right = 210; _shop_panel.offset_top = -170; _shop_panel.offset_bottom = 170
 	var s_box := _shop_panel.get_node("Margin/VBox") as VBoxContainer
 	_shop_gold_lbl = Label.new(); _shop_gold_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; s_box.add_child(_shop_gold_lbl)
-	var b1 := Button.new(); b1.text = "Sharpen Blade (+8 Dmg) - 40G"; b1.pressed.connect(_buy.bind(40, "damage"))
-	var b2 := Button.new(); b2.text = "Iron Armor (+30 Max HP) - 50G"; b2.pressed.connect(_buy.bind(50, "armor"))
-	var b3 := Button.new(); b3.text = "Quick Stamina (+30 Max) - 35G"; b3.pressed.connect(_buy.bind(35, "stamina"))
-	var b4 := Button.new(); b4.text = "Health Potion (+50 HP) - 20G"; b4.pressed.connect(_buy.bind(20, "potion"))
+	_shop_btn_dmg = Button.new(); _shop_btn_dmg.text = "Sharpen Blade (+8 Dmg) [Lv.0/5] - 40G"; _shop_btn_dmg.pressed.connect(_buy.bind(40, "damage"))
+	_shop_btn_armor = Button.new(); _shop_btn_armor.text = "Iron Armor (+30 HP) [Lv.0/5] - 50G"; _shop_btn_armor.pressed.connect(_buy.bind(50, "armor"))
+	_shop_btn_stamina = Button.new(); _shop_btn_stamina.text = "Quick Stamina (+30 Stam) [Lv.0/5] - 35G"; _shop_btn_stamina.pressed.connect(_buy.bind(35, "stamina"))
 	var b_close := Button.new(); b_close.text = "Close [Esc]"; b_close.pressed.connect(_close_shop)
-	s_box.add_child(b1); s_box.add_child(b2); s_box.add_child(b3); s_box.add_child(b4); s_box.add_child(b_close)
+	s_box.add_child(_shop_btn_dmg); s_box.add_child(_shop_btn_armor); s_box.add_child(_shop_btn_stamina); s_box.add_child(b_close)
 	add_child(_shop_panel)
 
 	_pause_panel = _make_modal_panel("PAUSED")
 	_pause_panel.theme = _ui_theme
-	_pause_panel.offset_top = -150; _pause_panel.offset_bottom = 150
+	_pause_panel.offset_top = -205; _pause_panel.offset_bottom = 205
 	var p_box := _pause_panel.get_node("Margin/VBox") as VBoxContainer
 	var res_btn := Button.new(); res_btn.text = "Resume"; res_btn.pressed.connect(_on_resume_pressed)
+	var save_btn := Button.new(); save_btn.text = "Save Game"; save_btn.pressed.connect(func() -> void:
+		if _controller and _controller.has_method("save_game"):
+			_controller.save_game()
+		_toggle_pause()
+	)
 	_mute_btn = Button.new(); _mute_btn.text = "Music: ON"; _mute_btn.pressed.connect(_on_mute_pressed)
 	var pset_btn := Button.new(); pset_btn.text = "Options"; pset_btn.pressed.connect(_open_options.bind("pause"))
-	var rst_btn := Button.new(); rst_btn.text = "Main Menu"; rst_btn.pressed.connect(_on_restart_pressed)
-	p_box.add_child(res_btn); p_box.add_child(_mute_btn); p_box.add_child(pset_btn); p_box.add_child(rst_btn)
+	var rst_btn := Button.new(); rst_btn.text = "Save & Main Menu"; rst_btn.pressed.connect(func() -> void:
+		if _controller and _controller.has_method("save_game"):
+			_controller.save_game()
+		_on_restart_pressed()
+	)
+	var quit_btn := Button.new(); quit_btn.text = "Save & Quit"; quit_btn.pressed.connect(func() -> void:
+		if _controller and _controller.has_method("save_game"):
+			_controller.save_game()
+		get_tree().quit()
+	)
+	p_box.add_child(res_btn); p_box.add_child(save_btn); p_box.add_child(_mute_btn); p_box.add_child(pset_btn); p_box.add_child(rst_btn); p_box.add_child(quit_btn)
 	add_child(_pause_panel)
+
+	_build_slot_picker_panel()
+	_build_stats_panel()
 
 	_death_panel = _make_modal_panel("THIS IS HOW YOU DIED")
 	_death_panel.theme = _ui_theme
@@ -867,3 +1057,181 @@ func _make_modal_panel(title_txt: String) -> PanelContainer:
 	var t := Label.new(); t.text = title_txt; t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.add_theme_font_size_override("font_size", 22); v.add_child(t)
 	return p
+
+
+func _build_slot_picker_panel() -> void:
+	_slot_panel = _make_modal_panel("SELECT SAVE SLOT")
+	_slot_panel.theme = _ui_theme
+	_slot_panel.offset_left = -265; _slot_panel.offset_right = 265
+	_slot_panel.offset_top = -175; _slot_panel.offset_bottom = 175
+	var s_box := _slot_panel.get_node("Margin/VBox") as VBoxContainer
+	_slot_title_lbl = s_box.get_child(0) as Label
+	_slot_buttons.clear()
+	_slot_del_buttons.clear()
+	for s: int in range(1, 4):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(380, 48)
+		btn.pressed.connect(_on_slot_chosen.bind(s))
+		row.add_child(btn)
+		_slot_buttons.append(btn)
+
+		var del_btn := Button.new()
+		del_btn.text = "Delete"
+		del_btn.custom_minimum_size = Vector2(76, 48)
+		del_btn.add_theme_color_override("font_color", Color(0.95, 0.35, 0.32))
+		del_btn.pressed.connect(_on_slot_deleted.bind(s))
+		row.add_child(del_btn)
+		_slot_del_buttons.append(del_btn)
+
+		s_box.add_child(row)
+	var cancel_btn := Button.new()
+	cancel_btn.text = "Cancel"
+	cancel_btn.pressed.connect(func() -> void:
+		_slot_panel.visible = false
+		if _slot_mode == "load":
+			_home_root.visible = true
+		elif _slot_mode == "new":
+			_diff_root.visible = true
+		else:
+			_pause_panel.visible = true
+	)
+	s_box.add_child(cancel_btn)
+	add_child(_slot_panel)
+
+
+func _on_slot_deleted(slot_idx: int) -> void:
+	if _controller and _controller.has_method("delete_slot"):
+		_controller.delete_slot(slot_idx)
+	if _continue_btn and _controller and _controller.has_method("has_save_file"):
+		_continue_btn.visible = _controller.has_save_file()
+	_open_slot_picker(_slot_mode)
+
+
+func _open_slot_picker(mode: String) -> void:
+	_slot_mode = mode
+	if mode == "load":
+		_home_root.visible = false
+		_slot_title_lbl.text = "LOAD SAVED GAME"
+	elif mode == "new":
+		_diff_root.visible = false
+		_slot_title_lbl.text = "CHOOSE SLOT FOR NEW GAME"
+	elif mode == "save_menu":
+		_pause_panel.visible = false
+		_slot_title_lbl.text = "SAVE & RETURN TO MENU"
+	elif mode == "save_quit":
+		_pause_panel.visible = false
+		_slot_title_lbl.text = "SAVE & QUIT GAME"
+	else:
+		_pause_panel.visible = false
+		_slot_title_lbl.text = "SAVE TO SLOT"
+
+	for i: int in range(3):
+		var slot_idx := i + 1
+		var btn := _slot_buttons[i]
+		var del_btn := _slot_del_buttons[i]
+		var info := {"exists": false}
+		if _controller and _controller.has_method("get_slot_summary"):
+			info = _controller.get_slot_summary(slot_idx)
+		if bool(info.get("exists", false)):
+			var pt := float(info.get("play_time", 0.0))
+			var mins := int(floor(pt / 60.0))
+			var secs := int(pt) % 60
+			var boss_tag := " [BOSS SLAIN]" if bool(info.get("boss_killed", false)) else ""
+			btn.text = "Slot %d  |  Gold: %d  |  Kills: %d  |  %02d:%02d%s" % [
+				slot_idx, int(info.get("gold", 0)), int(info.get("guards_killed", 0)), mins, secs, boss_tag
+			]
+			btn.disabled = false
+			del_btn.disabled = false
+			del_btn.visible = true
+		else:
+			btn.text = "Slot %d  —  [Empty]" % slot_idx
+			btn.disabled = (mode == "load")
+			del_btn.disabled = true
+			del_btn.visible = false
+	_slot_panel.visible = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+
+func _on_slot_chosen(slot_idx: int) -> void:
+	_selected_slot = slot_idx
+	_slot_panel.visible = false
+	if _slot_mode == "load":
+		_start_loading_screen(true)
+		return
+	if _slot_mode == "new":
+		_start_loading_screen(false)
+		return
+	if _controller and _controller.has_method("save_game"):
+		_controller.save_game(slot_idx)
+	if _slot_mode == "save_menu":
+		_on_restart_pressed()
+	elif _slot_mode == "save_quit":
+		get_tree().quit()
+	else:
+		_pause_panel.visible = true
+
+
+func _build_stats_panel() -> void:
+	_stats_panel = _make_modal_panel("CHARACTER STATS & UPGRADES")
+	_stats_panel.theme = _ui_theme
+	_stats_panel.offset_left = -220; _stats_panel.offset_right = 220
+	_stats_panel.offset_top = -190; _stats_panel.offset_bottom = 190
+	var box := _stats_panel.get_node("Margin/VBox") as VBoxContainer
+	_stats_body_lbl = Label.new()
+	_stats_body_lbl.add_theme_font_size_override("font_size", 16)
+	_stats_body_lbl.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78))
+	box.add_child(_stats_body_lbl)
+	var close_btn := Button.new()
+	close_btn.text = "Close [C / Esc]"
+	close_btn.pressed.connect(_toggle_stats_panel)
+	box.add_child(close_btn)
+	add_child(_stats_panel)
+
+
+func _toggle_stats_panel() -> void:
+	if not _stats_panel:
+		return
+	var should_show := not _stats_panel.visible
+	_stats_panel.visible = should_show
+	get_tree().paused = should_show
+	if should_show and _player:
+		var bonus_dmg := float(_player.get("bonus_damage"))
+		var m_hp := float(_player.get("max_hp"))
+		var cur_hp := float(_player.get("hp"))
+		var m_stm := float(_player.get("max_stamina"))
+		var cur_stm := float(_player.get("stamina"))
+		var stm_reg := float(_player.get("stamina_regen"))
+		var gld := int(_player.get("gold"))
+		var lvl := int(_player.get("level"))
+		var cur_xp := int(_player.get("xp"))
+		var dmg_lv := int(_player.get("shop_dmg_lv"))
+		var arm_lv := int(_player.get("shop_armor_lv"))
+		var stm_lv := int(_player.get("shop_stamina_lv"))
+		var cleave_dmg := 28.0 + bonus_dmg
+		var whirl_dmg := 42.0 + bonus_dmg * 1.2
+		_stats_body_lbl.text = (
+			"Level:  %d / 10   (XP: %d)\n" +
+			"Health:  %d / %d\n" +
+			"Stamina:  %d / %d  (Regen: %.1f/s)\n" +
+			"Bonus Damage:  +%.0f\n" +
+			"Cleave: %.0f dmg   |   Whirlwind: %.0f dmg\n" +
+			"Gold:  %d   |   Difficulty: %s\n\n" +
+			"--- SHOP UPGRADES (MAX Lv.5) ---\n" +
+			"Sharpened Blade:  Lv. %d / 5  (+%d dmg)\n" +
+			"Reinforced Armor:  Lv. %d / 5  (+%d HP)\n" +
+			"Endurance Training:  Lv. %d / 5  (+%d Stamina)"
+		) % [
+			lvl, cur_xp,
+			int(ceil(cur_hp)), int(m_hp),
+			int(cur_stm), int(m_stm), stm_reg,
+			bonus_dmg, cleave_dmg, whirl_dmg,
+			gld, str(_player.get("difficulty")).capitalize(),
+			dmg_lv, dmg_lv * 8,
+			arm_lv, arm_lv * 30,
+			stm_lv, stm_lv * 30
+		]
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	else:
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)

@@ -5,8 +5,8 @@ class_name ChestInteractable
 
 signal chest_opened(gold_reward: int)
 
-@export var gold_reward: int = 35
-@export var heal_reward: float = 20.0
+@export var gold_reward: int = 12
+@export var heal_reward: float = 15.0
 
 var opened: bool = false
 var _lid: Node3D
@@ -91,6 +91,8 @@ func interact(player: Node) -> void:
 	_spawn_golden_burst()
 	if player and player.has_method("add_reward"):
 		player.add_reward(gold_reward, heal_reward, false)
+	if player and player.has_method("add_xp"):
+		player.add_xp(15)
 	emit_signal("chest_opened", gold_reward)
 
 

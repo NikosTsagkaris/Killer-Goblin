@@ -62,7 +62,7 @@ sprint={
 
 [rendering]
 
-rendering/occlusion_culling/use_occlusion_culling=true
+rendering/occlusion_culling/use_occlusion_culling=false
 
 [navigation]
 

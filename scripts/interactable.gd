@@ -6,8 +6,8 @@ signal interacted(obj: InteractableObject, player: Node)
 @export var kind: String = "chest" # "chest", "keep_door", "dungeon_door", "dungeon_exit", "throne_exit", "merchant", "npc", "relic", "skull"
 @export var npc_name: String = "Goblin Scholar"
 @export var npc_id: String = ""
-@export var gold_amount: int = 25
-@export var heal_amount: float = 20.0
+@export var gold_amount: int = 10
+@export var heal_amount: float = 15.0
 
 var opened: bool = false
 var _lid: Node3D = null
